@@ -1,0 +1,30 @@
+# Cratedigger — notes for Claude Code
+
+Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a programmer: short, plain status updates.
+
+## Commands
+- Build (clean Release, fails on any error or warning): `scripts/build.sh` · Debug: `scripts/build.sh Debug` · faster: `INCREMENTAL=1 scripts/build.sh Debug`
+- Tests (Swift Testing, `Packages/CratediggerKit`): `scripts/test.sh` · one suite: `scripts/test.sh --filter URLClassifier` · enforce count: `MIN_TESTS=120 scripts/test.sh`
+- Run the app: `scripts/run.sh [app arguments]`
+- Smoke tests (real network): `scripts/smoke.sh` → must print `SMOKE OK`
+- Screenshots: `scripts/screenshots.sh` (captures only our windows via `build/bin/winid` + `screencapture -l`)
+- Release zip: `scripts/release.sh`
+
+## Project file (Xcode 27.2 JSON format)
+- `Cratedigger.xcodeproj/project.xcproj`, edited with `xcrun xcodeproj …` (`init`, `setting set`, `target`, `group`, `pkg`). After a hand edit run `xcrun xcprojformatter --update Cratedigger.xcodeproj`.
+- `App/` is a synchronized folder: new files are picked up automatically. `Resources/Info.plist` is excluded via `membership-exceptions`.
+- `xcodeproj setting set KEY VALUE --target Cratedigger --config Debug`: put options before `--`, values starting with `-` after it.
+- Schemes are auto-created by Xcode (Cratedigger, CratediggerKit, cdctl).
+
+## Conventions
+- All logic lives in `CratediggerKit` (no SwiftUI/AppKit); the app target is thin SwiftUI with default MainActor isolation.
+- Swift 6 strict concurrency; Sendable value types cross actor boundaries.
+- Processes: argv arrays only, never `sh -c`; always `--` before URLs passed to yt-dlp; accept only http(s) and `ytsearch`.
+- The project path contains a space (`yt-dlp UI`): quote every path.
+- Product name: `AppInfo.name` (+ PRODUCT_NAME / PRODUCT_BUNDLE_IDENTIFIER build settings).
+- Tests and smoke runs set `CRATEDIGGER_HOME` so nothing touches the user's real folders.
+
+## Gotchas
+- zsh does not word-split `$VARS`; run multi-argument loops with `bash -c`.
+- `appintentsmetadataprocessor … Metadata extraction skipped` is a log line, not a warning (Xcode's count stays 0). `LM_FILTER_WARNINGS=YES` is set; remove it when App Intents are added.
+- martin-riedl.de sometimes answers `HEAD` with 404: use `GET` to learn download sizes.

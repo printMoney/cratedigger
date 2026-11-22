@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+DerivedData/
+*.xcresult
+
+# SwiftPM
+.build/
+.swiftpm/
+
+# Build output, smoke-test media, screenshots in progress
+build/
+
+# Downloaded helper tools and media: never commit
+tools/
+*.part
+*.ytdl
+*.m4a
+*.mp3
+*.opus
+*.flac
+*.wav
+*.mp4
+*.mkv
+*.webm
