@@ -1,0 +1,79 @@
+{
+ "streams": [
+  {
+   "index": 0,
+   "codec_name": "aac",
+   "codec_type": "audio",
+   "disposition": {
+    "default": 1,
+    "dub": 0,
+    "original": 0,
+    "comment": 0,
+    "lyrics": 0,
+    "karaoke": 0,
+    "forced": 0,
+    "hearing_impaired": 0,
+    "visual_impaired": 0,
+    "clean_effects": 0,
+    "attached_pic": 0,
+    "timed_thumbnails": 0,
+    "non_diegetic": 0,
+    "captions": 0,
+    "descriptions": 0,
+    "metadata": 0,
+    "dependent": 0,
+    "still_image": 0,
+    "multilayer": 0
+   },
+   "tags": {
+    "language": "und",
+    "handler_name": "ISO Media file produced by Google Inc."
+   }
+  },
+  {
+   "index": 1,
+   "codec_name": "mjpeg",
+   "codec_type": "video",
+   "width": 360,
+   "height": 360,
+   "disposition": {
+    "default": 0,
+    "dub": 0,
+    "original": 0,
+    "comment": 0,
+    "lyrics": 0,
+    "karaoke": 0,
+    "forced": 0,
+    "hearing_impaired": 0,
+    "visual_impaired": 0,
+    "clean_effects": 0,
+    "attached_pic": 1,
+    "timed_thumbnails": 0,
+    "non_diegetic": 0,
+    "captions": 0,
+    "descriptions": 0,
+    "metadata": 0,
+    "dependent": 0,
+    "still_image": 0,
+    "multilayer": 0
+   }
+  }
+ ],
+ "format": {
+  "filename": "/Users/me/Music/sample",
+  "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+  "duration": "186.247256",
+  "tags": {
+   "major_brand": "M4A ",
+   "minor_version": "512",
+   "compatible_brands": "M4A isomiso2",
+   "title": "Orchestra Mc Karl / Target",
+   "artist": "Vinyle Archéologie",
+   "genre": "Music",
+   "encoder": "Lavf63.16.100",
+   "comment": "https://www.youtube.com/watch?v=BHcfpV8vUZU",
+   "description": "Vinyle Archéologie | Crate Digging + Break Excavation\nhttps://www.facebook.com/vinyldom (page)\nhttps://www.facebook.com/groups/vinyldom (group)\nhttps://twitter.com/vinyldom\n\nVinyle Archéologie is the definitive pick and shovel mecca for crate diggers.  This is a living aural museum where lost, rare, vintage, obscure, hidden, forgotten and unknown music is shared and showcased for listeners.  Hope what is heard will be something new, familiar or enjoyed.  Please support the artists and groups, singers and musicians who made this music possible for listening.  Buy their music with gratitude.  Should any music played here violate copyright ownership or wishes of the original creators: Songs will be removed by request with ease and respect.  This channel is not monetized nor does Vinyle Archéologie profit from the sharing of music showcased.  Other than by listeners freely, kindly and simply listening.  Feel free to reach out to contact@example.com with any questions, concerns etc.  Thanks for listening.  Vinyle Archéologie, 2009–2026",
+   "synopsis": "Vinyle Archéologie | Crate Digging + Break Excavation\nhttps://www.facebook.com/vinyldom (page)\nhttps://www.facebook.com/groups/vinyldom (group)\nhttps://twitter.com/vinyldom\n\nVinyle Archéologie is the definitive pick and shovel mecca for crate diggers.  This is a living aural museum where lost, rare, vintage, obscure, hidden, forgotten and unknown music is shared and showcased for listeners.  Hope what is heard will be something new, familiar or enjoyed.  Please support the artists and groups, singers and musicians who made this music possible for listening.  Buy their music with gratitude.  Should any music played here violate copyright ownership or wishes of the original creators: Songs will be removed by request with ease and respect.  This channel is not monetized nor does Vinyle Archéologie profit from the sharing of music showcased.  Other than by listeners freely, kindly and simply listening.  Feel free to reach out to contact@example.com with any questions, concerns etc.  Thanks for listening.  Vinyle Archéologie, 2009–2026"
+  }
+ }
+}

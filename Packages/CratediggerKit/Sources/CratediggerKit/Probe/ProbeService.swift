@@ -40,7 +40,7 @@ public actor ProbeService {
         if let hit = cache[key], now().timeIntervalSince(hit.date) < lifetime { return hit.result }
         // Big channels take about a minute to list (5,686 videos: 55 s).
         let timeout: Duration = kind == .single ? .seconds(180) : .seconds(900)
-        let result = try await ProcessRunner.run(URL(filePath: tools.ytDlp), arguments: args,
+        let result = try await ProcessRunner.run(URL(filePath: tools.ytDlp).resolvingSymlinksInPath(), arguments: args,
                                                  environment: JobRunner.environment(for: tools), timeout: timeout)
         guard result.succeeded else {
             throw ProbeError.failed(ErrorInterpreter.diagnose(lines: LineProtocolParser.lines(in: result.errorOutput)))
@@ -63,7 +63,7 @@ public actor ProbeService {
 
     static func streamEntries(_ args: [String], tools: ToolPaths, onFound: @escaping @Sendable (Int) -> Void) async throws -> [ProbeEntry] {
         let collector = EntryCollector()
-        let exit = try await JobRunner.run(executable: URL(filePath: tools.ytDlp), arguments: args,
+        let exit = try await JobRunner.run(executable: URL(filePath: tools.ytDlp).resolvingSymlinksInPath(), arguments: args,
                                            environment: JobRunner.environment(for: tools)) { line in
             if let count = collector.accept(line) { onFound(count) }
         }

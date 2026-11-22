@@ -13,5 +13,6 @@ say "building cdctl (release)"
 swift build --package-path "$PACKAGE" --product cdctl -c release 2>&1 | tail -1
 CDCTL="$(cdctl_path release)"
 
-say "smoke tests (real network)"
-"$CDCTL" smoke "$@"
+say "smoke tests (real network) → full output in build/results/smoke.log"
+mkdir -p "$RESULTS"
+"$CDCTL" smoke "$@" 2>&1 | tee "$RESULTS/smoke.log"

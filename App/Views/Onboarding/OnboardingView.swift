@@ -49,7 +49,7 @@ struct OnboardingView: View {
                         .help("Use yt-dlp, FFmpeg and Deno from /opt/homebrew/bin instead")
                     }
                     Button(tools.installError == nil ? "Install" : "Try Again") {
-                        Task { await tools.installAll() }
+                        Task { await tools.installMissing() }
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)

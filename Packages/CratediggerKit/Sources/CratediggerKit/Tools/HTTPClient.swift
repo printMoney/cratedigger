@@ -74,14 +74,22 @@ public struct URLSessionHTTPClient: HTTPClient {
             do {
                 try await downloadOnce(from: url, to: destination, progress: progress)
                 return
-            } catch let error as URLError where attempt < retries && error.code != .cancelled {
+            } catch let error where attempt < retries && Self.isTransient(error) {
                 attempt += 1
                 try await Task.sleep(for: .seconds(attempt * 2))
             }
         }
     }
 
+    /// Worth another try: network hiccups and server-side trouble (5xx, 429).
+    static func isTransient(_ error: any Error) -> Bool {
+        if let error = error as? URLError { return error.code != .cancelled }
+        if case let HTTPError.status(code, _) = error { return code == 429 || (500..<600).contains(code) }
+        return false
+    }
+
     func downloadOnce(from url: URL, to destination: URL, progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws {
+        try Task.checkCancellation()
         let existing = ((try? FileManager.default.attributesOfItem(atPath: destination.path))?[.size] as? NSNumber)?.int64Value ?? 0
         var request = request(url)
         if existing > 0 { request.setValue("bytes=\(existing)-", forHTTPHeaderField: "Range") }
@@ -119,6 +127,9 @@ final class FileWriter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     var expected: Int64?
     var failure: (any Error)?
     var continuation: CheckedContinuation<Void, any Error>?
+    /// The task's result when it ended before `start` (a task cancelled before it
+    /// started still reports completion).
+    var outcome: Result<Void, any Error>?
     let lock = NSLock()
 
     init(destination: URL, offset: Int64, progress: @escaping @Sendable (Int64, Int64?) -> Void) {
@@ -128,7 +139,12 @@ final class FileWriter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
 
     func start(_ continuation: CheckedContinuation<Void, any Error>) {
-        lock.withLock { self.continuation = continuation }
+        let early = lock.withLock { () -> Result<Void, any Error>? in
+            if let outcome { return outcome }
+            self.continuation = continuation
+            return nil
+        }
+        if let early { continuation.resume(with: early) }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
@@ -177,18 +193,21 @@ final class FileWriter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         try? handle?.close()
         handle = nil
+        let result: Result<Void, any Error>
+        if let failure {
+            result = .failure(failure)
+        } else if let error {
+            result = .failure(error)
+        } else if let expected, received != expected {
+            result = .failure(URLError(.networkConnectionLost))
+        } else {
+            result = .success(())
+        }
         let continuation = lock.withLock { () -> CheckedContinuation<Void, any Error>? in
+            outcome = result
             defer { self.continuation = nil }
             return self.continuation
         }
-        if let failure {
-            continuation?.resume(throwing: failure)
-        } else if let error {
-            continuation?.resume(throwing: error)
-        } else if let expected, received != expected {
-            continuation?.resume(throwing: URLError(.networkConnectionLost))
-        } else {
-            continuation?.resume()
-        }
+        continuation?.resume(with: result)
     }
 }

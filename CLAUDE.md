@@ -32,5 +32,8 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - martin-riedl.de sometimes answers `HEAD` with 404: use `GET` to learn download sizes.
 - With `--print`, yt-dlp writes ITEM/PROGRESS/DONE to stdout but PP lines, warnings and errors to stderr: read both pipes. Archive skips print nothing.
 - Offline yt-dlp experiments: `--enable-file-urls` with `file://` media, or `--load-info-json` (playlist fields are dropped there). `cdctl --cover` stands in for the app as the cover hook.
+- Don't read process output with `FileHandle.bytes`: one quiet pipe stalled every other job's reader. `JobRunner.LineReader` (readability handler) is the way.
+- yt-dlp lives in `tools/yt-dlp-versions/<version>/` behind the `tools/yt-dlp` symlink; spawn it via `resolvingSymlinksInPath()` so updates can't kill running jobs.
+- Smoke runs (`scripts/smoke.sh`, ~50 s) use `build/smoke-home`; scenario 4's channel can be overridden with `SMOKE_CHANNEL_URL`.
 - Settings/sheet screenshots: `screencapture -l <id>` of a sheet captures the parent window with the sheet; find ids with `build/bin/winid Cratedigger`.
 - Swift Testing: no `#require` inside another `#require` (macro recursion error); the test count is per test function, not per parameterized case.

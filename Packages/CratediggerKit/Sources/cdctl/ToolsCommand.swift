@@ -36,15 +36,19 @@ func toolsCommand(_ rest: [String]) async {
         }
         exit(allRun ? 0 : 1)
     case "updates":
-        do {
-            let updates = try await manager.availableUpdates(force: rest.contains("--force"))
-            if updates.isEmpty { print("everything is up to date (or checked within the last day; use --force)") }
-            for update in updates {
-                print("\(update.kind.displayName): \(update.installedVersion ?? "not installed") → \(update.release.version)")
-            }
-        } catch {
-            fail("update check failed: \(error)")
+        let check = await manager.checkForUpdates(force: rest.contains("--force"))
+        guard check.performed else {
+            print("checked within the last day (use --force)")
+            exit(0)
         }
+        if check.updates.isEmpty && check.failures.isEmpty { print("everything is up to date") }
+        for update in check.updates {
+            print("\(update.kind.displayName): \(update.installedVersion ?? "not installed") → \(update.release.version)")
+        }
+        for (kind, message) in check.failures.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            print("\(kind.displayName): couldn't check – \(message)")
+        }
+        exit(check.failures.isEmpty ? 0 : 1)
     case "sizes":
         do {
             let releases = try await manager.latestReleases()

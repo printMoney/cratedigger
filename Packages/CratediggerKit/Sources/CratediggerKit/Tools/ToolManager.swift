@@ -161,8 +161,11 @@ public actor ToolManager {
         var installed: [ToolKind: String] = [:]
         var failures = earlier
         for release in releases {
+            try Task.checkCancellation()
             do {
                 installed[release.kind] = try await installOne(release, progress: progress)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 progress(.failed(release.kind, message: "\(error)"))
                 failures.append("\(error)")
@@ -180,19 +183,31 @@ public actor ToolManager {
 
         let fm = FileManager.default
         let staging = paths.tools.appending(path: ".staging/\(kind.rawValue)", directoryHint: .isDirectory)
-        try? fm.removeItem(at: staging)
-        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: staging) }
-
-        // 1. Download and verify.
-        let asset = staging.appending(path: release.downloadURL.lastPathComponent)
-        progress(.downloading(kind, received: 0, expected: nil))
-        try await client.download(from: release.downloadURL, to: asset) { received, expected in
-            progress(.downloading(kind, received: received, expected: expected))
+        // A partial download of the same file survives a failed attempt and is resumed.
+        let marker = staging.appending(path: "source.txt")
+        if (try? String(contentsOf: marker, encoding: .utf8)) != release.downloadURL.absoluteString {
+            try? fm.removeItem(at: staging)
         }
-        progress(.verifying(kind))
-        let actual = try Checksums.sha256(of: asset)
-        guard actual == release.sha256 else { throw ToolError.checksumMismatch(kind, expected: release.sha256, actual: actual) }
+        try? fm.removeItem(at: staging.appending(path: "unpacked"))
+        try? fm.removeItem(at: staging.appending(path: "previous"))
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        try release.downloadURL.absoluteString.write(to: marker, atomically: true, encoding: .utf8)
+        var succeeded = false
+        defer { if succeeded { try? fm.removeItem(at: staging) } }
+
+        // 1. Download and verify; a bad resumed file is fetched once more from scratch.
+        let asset = staging.appending(path: release.downloadURL.lastPathComponent)
+        for attempt in 1...2 {
+            progress(.downloading(kind, received: 0, expected: nil))
+            try await client.download(from: release.downloadURL, to: asset) { received, expected in
+                progress(.downloading(kind, received: received, expected: expected))
+            }
+            progress(.verifying(kind))
+            let actual = try Checksums.sha256(of: asset)
+            if actual == release.sha256 { break }
+            try? fm.removeItem(at: asset)
+            if attempt == 2 { throw ToolError.checksumMismatch(kind, expected: release.sha256, actual: actual) }
+        }
         let bytes = ((try? fm.attributesOfItem(atPath: asset.path))?[.size] as? NSNumber)?.int64Value
 
         // 2. Unpack, find the program, make it runnable.
@@ -210,44 +225,113 @@ public actor ToolManager {
         let check = await Self.check(kind, at: executable, repair: true)
         guard check.version != nil else { throw ToolError.doesNotRun(kind, check.detail) }
 
-        // 4. Swap in (the old copy is restored if the move fails), then record it.
+        // 4. Swap in, then record it.
         try fm.createDirectory(at: paths.tools, withIntermediateDirectories: true)
-        let target = kind.installLocation(in: paths.tools)
-        let previous = staging.appending(path: "previous")
-        let hadPrevious = fm.fileExists(atPath: target.path)
-        if hadPrevious { try fm.moveItem(at: target, to: previous) }
-        do {
-            try fm.moveItem(at: piece, to: target)
-        } catch {
-            if hadPrevious { try? fm.moveItem(at: previous, to: target) }
-            throw error
+        if kind == .ytDlp {
+            try installVersionedYtDlp(piece, version: release.version)
+        } else {
+            // One-file tools: running copies keep their open file, so a rename is safe
+            // (the old copy is put back if the move fails).
+            let target = kind.installLocation(in: paths.tools)
+            let previous = staging.appending(path: "previous")
+            let hadPrevious = fm.fileExists(atPath: target.path)
+            if hadPrevious { try fm.moveItem(at: target, to: previous) }
+            do {
+                try fm.moveItem(at: piece, to: target)
+            } catch {
+                if hadPrevious { try? fm.moveItem(at: previous, to: target) }
+                throw error
+            }
         }
         var manifest = manifest()
         manifest[kind] = ToolManifest.Entry(version: release.version, sha256: release.sha256, installedAt: now(),
                                             source: release.downloadURL, bytes: bytes)
         try manifest.save(to: paths.manifestFile)
+        succeeded = true
         progress(.installed(kind, version: release.version))
         return release.version
     }
 
+    var ytDlpVersions: URL { paths.tools.appending(path: "yt-dlp-versions", directoryHint: .isDirectory) }
+
+    /// yt-dlp's zip build keeps loading files from `_internal/` while it runs and quits
+    /// when its folder is moved or deleted (verified). So each version gets its own
+    /// folder and `tools/yt-dlp` is a symlink switched in one step; running downloads
+    /// keep their folder until `removeUnusedVersions()` runs at the next launch.
+    func installVersionedYtDlp(_ folder: URL, version: String) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: ytDlpVersions, withIntermediateDirectories: true)
+        let base = version.replacingOccurrences(of: "/", with: "_")
+        var name = base
+        var counter = 1
+        while fm.fileExists(atPath: ytDlpVersions.appending(path: name).path) {
+            counter += 1
+            name = "\(base)-\(counter)"
+        }
+        try fm.moveItem(at: folder, to: ytDlpVersions.appending(path: name))
+        let link = ToolKind.ytDlp.installLocation(in: paths.tools)
+        // Installs before this change kept a real folder here: move it aside once.
+        if (try? fm.destinationOfSymbolicLink(atPath: link.path)) == nil, fm.fileExists(atPath: link.path) {
+            try fm.moveItem(at: link, to: ytDlpVersions.appending(path: "legacy-\(Int(now().timeIntervalSince1970))"))
+        }
+        let temporary = paths.tools.appending(path: ".yt-dlp-link")
+        try? fm.removeItem(at: temporary)
+        try fm.createSymbolicLink(atPath: temporary.path, withDestinationPath: "yt-dlp-versions/\(name)")
+        guard rename(temporary.path, link.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    /// Deletes yt-dlp versions the symlink no longer points to. Call only while no
+    /// download runs (the app does it at launch).
+    public func removeUnusedVersions() {
+        let fm = FileManager.default
+        let current = (try? fm.destinationOfSymbolicLink(atPath: ToolKind.ytDlp.installLocation(in: paths.tools).path))
+            .map { URL(filePath: $0).lastPathComponent }
+        for child in (try? fm.contentsOfDirectory(atPath: ytDlpVersions.path)) ?? [] where child != current {
+            try? fm.removeItem(at: ytDlpVersions.appending(path: child))
+        }
+    }
+
     // MARK: - Updates
 
-    /// Newer versions than the installed ones. Without `force`, asks the servers at most
-    /// once a day and returns [] in between.
-    public func availableUpdates(force: Bool = false) async throws -> [ToolUpdate] {
-        var manifest = manifest()
-        if !force, let last = manifest.lastUpdateCheck, now().timeIntervalSince(last) < Self.updateInterval { return [] }
+    public struct UpdateCheck: Sendable, Equatable {
+        public var updates: [ToolUpdate]
+        /// Tools whose latest version couldn't be looked up this time.
+        public var failures: [ToolKind: String]
+        /// False when skipped because the tools were checked less than a day ago.
+        public var performed: Bool
+    }
+
+    /// Newer versions than the installed ones, looked up tool by tool (one unreachable
+    /// server doesn't hide a yt-dlp update). Without `force`, at most once a day after
+    /// `recordUpdateCheck()`; callers record only once updates are installed, so a
+    /// failed update is tried again at the next launch.
+    public func checkForUpdates(force: Bool = false) async -> UpdateCheck {
+        let manifest = manifest()
+        let current = now()
+        // A check "in the future" (the clock was wrong) counts as stale.
+        if !force, let last = manifest.lastUpdateCheck, last <= current, current.timeIntervalSince(last) < Self.updateInterval {
+            return UpdateCheck(updates: [], failures: [:], performed: false)
+        }
         var updates: [ToolUpdate] = []
+        var failures: [ToolKind: String] = [:]
         for kind in ToolKind.allCases {
-            let release = try await ToolSources.latest(kind, channel: manifest.channel, client: client)
-            if manifest[kind]?.version != release.version {
-                updates.append(ToolUpdate(kind: kind, installedVersion: manifest[kind]?.version, release: release))
+            do {
+                let release = try await ToolSources.latest(kind, channel: manifest.channel, client: client)
+                if manifest[kind]?.version != release.version {
+                    updates.append(ToolUpdate(kind: kind, installedVersion: manifest[kind]?.version, release: release))
+                }
+            } catch {
+                failures[kind] = "\(error)"
             }
         }
-        manifest = self.manifest()
+        return UpdateCheck(updates: updates, failures: failures, performed: true)
+    }
+
+    /// The tools are current: the next automatic check waits a day.
+    public func recordUpdateCheck() throws {
+        var manifest = manifest()
         manifest.lastUpdateCheck = now()
         try manifest.save(to: paths.manifestFile)
-        return updates
     }
 
     // MARK: - Checks
@@ -258,7 +342,9 @@ public actor ToolManager {
     public static func check(_ kind: ToolKind, at executable: URL, repair: Bool) async -> (version: String?, detail: String) {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { return (nil, "not installed") }
         var result = try? await ProcessRunner.run(executable, arguments: kind.versionArguments)
-        if repair, let failed = result, failed.killedBySignal {
+        // Only a SIGKILL from macOS (rejected signature) is repaired: re-signing a program
+        // that crashed or was slow would replace its publisher's signature for nothing.
+        if repair, let failed = result, failed.signal == SIGKILL, !failed.timedOut {
             let folder = kind == .ytDlp ? executable.deletingLastPathComponent() : executable
             _ = try? await ProcessRunner.run(URL(filePath: "/usr/bin/xattr"), arguments: ["-dr", "com.apple.quarantine", folder.path])
             _ = try? await ProcessRunner.run(URL(filePath: "/usr/bin/codesign"), arguments: ["--force", "--sign", "-", executable.path])
@@ -267,7 +353,8 @@ public actor ToolManager {
         guard let result else { return (nil, "could not start") }
         guard result.succeeded else {
             if result.timedOut { return (nil, "timed out") }
-            if result.killedBySignal { return (nil, "stopped by macOS") }
+            if result.signal == SIGKILL { return (nil, "stopped by macOS") }
+            if let signal = result.signal { return (nil, "crashed (signal \(signal))") }
             let reason = result.errorOutput.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
             return (nil, "exit \(result.status)" + (reason.isEmpty ? "" : ": \(reason)"))
         }

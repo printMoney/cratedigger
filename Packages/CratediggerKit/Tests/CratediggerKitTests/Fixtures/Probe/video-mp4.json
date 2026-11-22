@@ -1,0 +1,74 @@
+{
+ "_type": "video",
+ "id": "jHz9qwFClh4",
+ "title": "Grupo Fenix - Retorno del Fenix (Rare Guatemala Latin Soul Psych)",
+ "fulltitle": "Grupo Fenix - Retorno del Fenix (Rare Guatemala Latin Soul Psych)",
+ "uploader": "Discodelic Discos Viajantes",
+ "uploader_id": "@discodelic_discos_viajantes",
+ "channel": "Discodelic Discos Viajantes",
+ "channel_id": "UCJk0cZbeaEWsQqGGLwaxWGQ",
+ "duration": 201,
+ "upload_date": "20230211",
+ "release_year": null,
+ "webpage_url": "https://www.youtube.com/watch?v=jHz9qwFClh4",
+ "extractor_key": "Youtube",
+ "format_id": "136+140",
+ "ext": "mp4",
+ "acodec": "mp4a.40.2",
+ "vcodec": "avc1.64001F",
+ "abr": 129.501,
+ "asr": 44100,
+ "height": 720,
+ "width": 1280,
+ "filesize_approx": 7863080,
+ "thumbnail": "https://i.ytimg.com/vi/jHz9qwFClh4/maxresdefault.jpg",
+ "live_status": "not_live",
+ "availability": "public",
+ "categories": [
+  "Music"
+ ],
+ "thumbnails": [
+  {
+   "url": "https://i.ytimg.com/vi/jHz9qwFClh4/maxresdefault.jpg?sqp=-oaymwEmCIAKENAF8quKqQMa8AEB-AH-CYAC0AWKAgwIABABGH8gHChVMA8=&rs=AOn4CLCbxJAJ76LQDryHWOSF7ySsdd_yPw",
+   "preference": -1,
+   "id": "43"
+  },
+  {
+   "url": "https://i.ytimg.com/vi/jHz9qwFClh4/maxresdefault.jpg",
+   "height": 1080,
+   "width": 1920,
+   "preference": -1,
+   "id": "44",
+   "resolution": "1920x1080"
+  },
+  {
+   "url": "https://i.ytimg.com/vi_webp/jHz9qwFClh4/maxresdefault.webp",
+   "preference": 0,
+   "id": "45"
+  }
+ ],
+ "requested_formats": [
+  {
+   "format_id": "136",
+   "ext": "mp4",
+   "vcodec": "avc1.64001F",
+   "acodec": "none",
+   "abr": 0,
+   "height": 720,
+   "width": 1280,
+   "filesize": 4617372,
+   "filesize_approx": 4617349
+  },
+  {
+   "format_id": "140",
+   "ext": "m4a",
+   "vcodec": "none",
+   "acodec": "mp4a.40.2",
+   "abr": 129.501,
+   "height": null,
+   "width": null,
+   "filesize": 3245708,
+   "filesize_approx": 3245683
+  }
+ ]
+}

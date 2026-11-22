@@ -300,7 +300,9 @@ public actor DownloadEngine {
         let consumer = Task { for await line in lines { self.apply(line, to: id) } }
         let exit: ProcessExit
         do {
-            exit = try await JobRunner.run(executable: URL(filePath: settings.tools.ytDlp), arguments: job.arguments,
+            // Start yt-dlp from its own version folder (behind the tools/yt-dlp symlink), so
+            // a tool update during the download can't pull the folder out from under it.
+            exit = try await JobRunner.run(executable: URL(filePath: settings.tools.ytDlp).resolvingSymlinksInPath(), arguments: job.arguments,
                                            environment: JobRunner.environment(for: settings.tools), handle: handle) { sink.yield($0) }
         } catch {
             sink.finish()

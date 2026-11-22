@@ -90,18 +90,23 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - Evidence, real network: `CRATEDIGGER_HOME=build/fresh-home cdctl tools install` on an empty folder installed yt-dlp 2026.10.26 (54.2 MB), FFmpeg 9.1 (28.6 MB), FFprobe 9.1 (28.5 MB), Deno 2.9.8 (38.8 MB) in 16 s, all SHA-256 verified; `cdctl tools versions` → all four "ok". The installed yt-dlp + FFmpeg ran the golden M4A recipe offline: 720×720 cover, tags, no warnings.
 - Evidence, app (screenshots in `build/shots/`, not committed): Debug app with an empty `CRATEDIGGER_HOME` showed the onboarding with versions and sizes (150.1 MB); with `--demo-auto-install` it installed everything itself (in-progress and "All set." states captured); Settings ▸ Tools and the main window show all four versions with green checks; "Last checked" proves the launch-time update check.
 - Decisions: tools layout `tools/yt-dlp/yt-dlp_macos` (+ `_internal/`), `tools/ffmpeg`, `tools/ffprobe`, `tools/deno` (`ToolPaths.managed`); DEBUG launch flags `--demo-auto-install`, `--demo-open-settings`; screenshots are taken by running the app binary directly with `CRATEDIGGER_HOME` and capturing only our windows (`build/bin/winid` + `screencapture -l`).
-- **Resume here next session:** first the adversarial review of the M2 diff (`git diff 55229f0..415a264`, SPEC §0.5), then M3 Engine (JobRunner → DownloadEngine → ProbeService → `cdctl probe|download` → smoke scenarios).
+- Adversarial review of the M2 diff (subagent, frozen copy): 9 findings, all fixed with regression tests: (1) a download cancelled before it started could hang forever → `FileWriter` keeps an early completion, cancellation checked per download and per tool, launch work runs in a model-owned task; (2) one failing lookup hid every update → per-tool lookups with per-tool failures; (3) the check was stamped before installing, so a failed update waited 24 h and Settings hid the error → stamped only when nothing is left, errors shown in Settings; (4) replacing yt-dlp's folder killed running downloads (PyInstaller onedir) → one folder per version behind a `tools/yt-dlp` symlink, jobs start from the resolved path, old versions removed at launch; (5) no check at all with auto-update off → daily check always, "Install Updates" button; (6) repair re-signed crashed/slow programs → only SIGKILL without timeout; (7) a future check date blocked updates → stale; (8) one bad manifest entry dropped all → per-entry decoding; (9) weak retries → 5xx/429 retried, partial downloads kept for the next try, "Try Again" installs only what is missing.
 
 ### M3 Engine — proof: smoke scenarios 1–6 pass via `cdctl`
-- [ ] `JobRunner` (Process with argv, line reading, PATH, SIGINT pause, cancel cleanup)
-- [ ] `DownloadEngine` actor (parallel limit, queue, retry, events ≤ 10 Hz, `--limit-rate`, `-N 4` video)
-- [ ] `ProbeService` (single `-J` with preset selector; `--flat-playlist -J`; streamed scan; 10-min cache)
-- [ ] Quality badge from probe and from `YTDLP_DONE`
-- [ ] Store: history, queue (resume after relaunch), subscriptions model
-- [ ] Where-from xattr, playability check, disk-space estimate, keep-awake
-- [ ] `cdctl probe|download|cover|args`
-- [ ] `scripts/smoke.sh` scenarios 1–6 → `SMOKE OK`
-- Evidence:
+- [x] `JobRunner` (Process with argv, one pipe for stdout+stderr so lines keep their real order, own readability-handler reader per job, PATH with the tools first, SIGINT pause/cancel via `ProcessHandle`, 2 s drain after exit)
+- [x] `DownloadEngine` actor (parallel limit 1–6, queue, pause/resume/cancel/retry/remove, automatic retries: relaxed format, Topic channel → bare URL, rate limit → 30 min + Gentle, network → backoff; events ≤ 10 Hz; `--limit-rate` via settings; `-N 4` video from the builder; restore after relaunch maps running → paused)
+- [x] `ProbeService` (single `-J --no-playlist` with `selectionArguments`; `--flat-playlist -J`; streamed `scan`; 10-minute cache), `JobPlanner` (folder, kind refinement, lossless switch), `SubscriptionCheck` (`--break-on-existing`)
+- [x] Quality badge from the probe (`QualityVerdict.predict`) and from `YTDLP_DONE` (with `effectiveFormat`)
+- [~] Store → moved to M4 with the queue/Library UI (decision below); `DownloadJob` is already `Codable` and `restore(_:)` exists
+- [x] Where-from xattr, MP4 playability check, disk-space helpers (`DiskSpace`), keep-awake (`KeepAwake`), `MediaInfo` (ffprobe), `Capabilities.hardwareAV1`
+- [x] `cdctl probe|args|download|cover|smoke` (+ `tools …` from M2)
+- [x] `scripts/smoke.sh` scenarios 1–6 (+ 3b ALAC guard) → `SMOKE OK`
+- Evidence (2026-11-22): `scripts/test.sh` → `TESTS OK (179 tests)` in 29 suites (2.4 s); `scripts/build.sh` → `BUILD OK (Release)`, 0 warnings; `scripts/smoke.sh` → `SMOKE OK`, 33 of 33 checks in 49 s (full output in `build/results/smoke.log`): M4A remux (AAC 130 kbps, no re-encode), Original Opus (no re-encode), MP3, ALAC (codec alac), each with a square cover, title/artist tags, comment = source URL and Where-from; channel archive (243 videos): files 243/242/241 with track tags 243/242/241, archive 3 lines, subscription re-check 0 new; MP4 H.264+AAC `isPlayable = true` on an AV1-capable Mac; nonsense URL → "Not found".
+- Smoke findings (fixed, with tests): the AV1 sort ranked VP9 above H.264 → unplayable MP4 → AV1 > HEVC > H.264 without VP*; HTTP 404 had no friendly row → "Not found"; Balanced pace slept through a 5,686-video listing for 3 downloads → pace follows `min(items, max downloads)`; Opus/FLAC tags share one DESCRIPTION field so the description replaced the source URL → description left out there.
+- Engine finding (fixed, with tests): reading output with `FileHandle.bytes` let one quiet job stall every other job's reader (a 12-line test took 30 s) → own `readabilityHandler` reader per job.
+- SPEC's test channel `@discodelicdiscosviajantes6959` answers 404: the same channel ("Discodelic Discos Viajantes") is now `@discodelic_discos_viajantes`; smoke uses its channel ID URL (override: `SMOKE_CHANNEL_URL`).
+- Decisions: persistence = Codable JSON files (queue + history) instead of SwiftData: jobs are value types that cross actors anyway, no migration framework needed, easy to test; revisit only if the Library outgrows it. `cdctl` is the cover hook in smoke runs. Probe and download each list a channel (≈ 1 min for 5,000+ videos); reusing the probe's JSON with `--load-info-json` is a possible M6 speed-up.
+- **Resume here next session:** M4 Main window (Store first, then smart field → detection card → action cluster → queue → Library → Settings; screenshots).
 
 ### M4 Main window — proof: screenshots reviewed against §14
 - [ ] `NavigationSplitView`: Downloads (badge), Library, Subscriptions; window min 900×600, remembers frame
@@ -158,10 +163,10 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 | [x] 1 | Tool manager and onboarding | M2 | Fresh-folder install via `cdctl` and via the app (screenshots), versions in Settings ▸ Tools; 13 tests (M2) |
 | [ ] 2 | Smart field, multi-link, classifier, probe, detection card | M1, M3, M4 | |
 | [~] 3 | Presets + `ArgumentBuilder` with golden tests | M1 | Kit done: Appendix B exact + golden files for 6 presets × 7 kinds (M1). Preset picker UI in M4. |
-| [ ] 4 | Queue engine, line protocol, pause/resume/cancel, parallel, logs, Copy command | M3, M4 | |
-| [ ] 5 | Channel archive: chronological numbering, archive file, filters, item picker | M1, M3, M4 | |
-| [~] 6 | Cover hook and tag rules | M1, M3 | M1: CoverProcessor fixtures + offline end-to-end run (720×720 `attached_pic`, tags). Real YouTube smoke in M3. |
-| [~] 7 | Error interpreter | M1, M3 | M1: every §13 row tested (37 sample lines). Add smoke-run lines in M3. |
+| [~] 4 | Queue engine, line protocol, pause/resume/cancel, parallel, logs, Copy command | M3, M4 | Engine done and tested (M3: pause/resume/cancel/retries/parallel, log, command line); queue UI in M4 |
+| [~] 5 | Channel archive: chronological numbering, archive file, filters, item picker | M1, M3, M4 | Numbering, archive and re-check proven in smoke 4 (M3); filters/item picker UI in M4 |
+| [x] 6 | Cover hook and tag rules | M1, M3 | CoverProcessor fixtures; smoke 1–4: square covers, title/artist tags, comment = source URL, track numbers 243/242/241 (M3) |
+| [x] 7 | Error interpreter | M1, M3 | Every §13 row + "Not found" + "No Videos tab" tested (42 sample lines, incl. real smoke lines); smoke 6 shows the friendly error (M3) |
 | [ ] 8 | Menu bar extra, clipboard card, global hotkey | M5 | |
 | [ ] 9 | Library, Settings, notifications, Dock badge, keep-awake | M4, M5 | |
 | [ ] 10 | README + screenshots, LICENSE, CHANGELOG, CLAUDE.md; GitHub repo (after asking) | M7 | |
@@ -170,11 +175,11 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 
 | Item | Result |
 |---|---|
-| AV1 sort `-S vcodec:av01,…` unlocks 1440p/4K without re-encode | |
+| AV1 sort `-S vcodec:av01,…` unlocks 1440p/4K without re-encode | 2026-11-22 smoke on an AV1-capable Mac: for a video without AV1 the sort picked **VP9** (in MP4, `isPlayable = false`). Fixed with `-f "bv*[vcodec!^=vp]+ba/b[vcodec!^=vp]/bv*+ba/b"` + the AV1 sort → H.264 for that video, playable. A real 4K AV1 video is still to be tried. |
 | Date filters in `--match-filters` applied after full extraction | |
-| `--flat-playlist --lazy-playlist --break-on-existing` stops at the first archived item | |
+| `--flat-playlist --lazy-playlist --break-on-existing` stops at the first archived item | Confirmed 2026-11-22 (smoke 4): after archiving the 3 newest uploads the check returned 0 new items in ~2 s. |
 | yt-dlp one-file vs zip start-up time | 2026-11-22, yt-dlp 2026.10.26 on this Mac, `--version` × 5: one-file 5.05–5.21 s every launch (it unpacks itself each time), zip build 0.21–0.25 s (Homebrew: 0.52 s). → Install the zip build: unpacked `yt-dlp_macos` + `_internal/` (124 MB, includes `yt_dlp_ejs`). Both assets matched `SHA2-256SUMS`. |
-| ALAC regression (`--audio-format alac` alone gives AAC) | Confirmed 2026-11-22 on yt-dlp 2026.10.26 with a local Opus file: alone → `aac`; with `--postprocessor-args "ExtractAudio+ffmpeg_o:-c:a alac"` → `alac`. Re-check with ffprobe in smoke runs. |
+| ALAC regression (`--audio-format alac` alone gives AAC) | Confirmed 2026-11-22 on yt-dlp 2026.10.26 with a local Opus file: alone → `aac`; with `--postprocessor-args "ExtractAudio+ffmpeg_o:-c:a alac"` → `alac`. Smoke 3b checks it on every run (ffprobe → `alac`). |
 | Premium cookies pick higher-bitrate streams | cannot verify without Premium |
 | Split chapters tags/cover (v1.1) | |
 

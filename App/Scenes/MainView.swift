@@ -28,9 +28,8 @@ struct MainView: View {
         .sheet(isPresented: $tools.needsOnboarding) {
             OnboardingView()
         }
+        .onAppear { tools.launch() }
         .task {
-            await tools.start()
-            if DemoOptions.autoInstall, tools.needsOnboarding { await tools.installAll() }
             if DemoOptions.openSettings { openSettings() }
         }
     }

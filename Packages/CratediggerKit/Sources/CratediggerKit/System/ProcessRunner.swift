@@ -5,6 +5,8 @@ public struct ProcessResult: Sendable, Equatable {
     public var status: Int32
     /// Ended by a signal (e.g. SIGKILL when macOS rejects a code signature).
     public var killedBySignal: Bool
+    /// The signal number when `killedBySignal`.
+    public var signal: Int32?
     public var timedOut: Bool
     public var output: String
     public var errorOutput: String
@@ -69,7 +71,7 @@ public enum ProcessRunner {
         let output = (try? String(contentsOf: outURL, encoding: .utf8)) ?? ""
         let errorOutput = (try? String(contentsOf: errURL, encoding: .utf8)) ?? ""
         return ProcessResult(status: ended.0, killedBySignal: ended.1 == .uncaughtSignal,
-                             timedOut: TimeoutMarker.isMarked(scratch), output: output, errorOutput: errorOutput)
+                             signal: ended.1 == .uncaughtSignal ? ended.0 : nil, timedOut: TimeoutMarker.isMarked(scratch), output: output, errorOutput: errorOutput)
     }
 
     final class Watchdog: @unchecked Sendable {

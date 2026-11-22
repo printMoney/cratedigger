@@ -215,19 +215,77 @@ struct ToolManagerTests {
         try await ToolManager(paths: paths, client: try FakeToolServer().client, now: clock.now).install()
         let newer = try FakeToolServer(ytDlpVersion: "2026.12.01")
         let manager = ToolManager(paths: paths, client: newer.client, now: clock.now)
-        let first = try await manager.availableUpdates()
-        #expect(first.map(\.kind) == [.ytDlp])
-        #expect(first.first?.installedVersion == "2026.10.26" && first.first?.release.version == "2026.12.01")
-        clock.advance(by: 3600)
-        #expect(try await manager.availableUpdates().isEmpty) // checked an hour ago
-        #expect(try await manager.availableUpdates(force: true).count == 1)
-        clock.advance(by: ToolManager.updateInterval + 1)
-        #expect(try await manager.availableUpdates().count == 1)
+        let first = await manager.checkForUpdates()
+        #expect(first.performed && first.failures.isEmpty)
+        #expect(first.updates.map(\.kind) == [.ytDlp])
+        #expect(first.updates.first?.installedVersion == "2026.10.26" && first.updates.first?.release.version == "2026.12.01")
+        // Nothing is recorded until the update is in: a failed update is looked for again.
+        #expect(await manager.checkForUpdates().performed)
         try await manager.install([.ytDlp])
-        #expect(try await manager.availableUpdates(force: true).isEmpty)
+        try await manager.recordUpdateCheck()
+        clock.advance(by: 3600)
+        #expect(await manager.checkForUpdates().performed == false)
+        #expect(await manager.checkForUpdates(force: true).updates.isEmpty)
+        clock.advance(by: ToolManager.updateInterval + 1)
+        #expect(await manager.checkForUpdates().performed)
         // Switching channel forgets the last check.
         try await manager.setChannel(.nightly)
         #expect(await manager.manifest().lastUpdateCheck == nil)
+    }
+
+    /// M2 review: one unreachable server used to hide every update, yt-dlp's included.
+    @Test func oneFailingLookupDoesNotHideOtherUpdates() async throws {
+        let paths = try freshPaths()
+        try await ToolManager(paths: paths, client: try FakeToolServer().client).install()
+        var newer = try FakeToolServer(ytDlpVersion: "2026.12.01")
+        newer.client.redirects[FakeToolServer.denoLatest] = nil
+        let check = await ToolManager(paths: paths, client: newer.client).checkForUpdates(force: true)
+        #expect(check.updates.map(\.kind) == [.ytDlp])
+        #expect(check.failures.keys.sorted { $0.rawValue < $1.rawValue } == [.deno])
+    }
+
+    /// M2 review: a check stamped "in the future" (wrong clock) must not block updates.
+    @Test func checkDateInTheFutureIsStale() async throws {
+        let paths = try freshPaths()
+        let clock = TestClock()
+        let manager = ToolManager(paths: paths, client: try FakeToolServer().client, now: clock.now)
+        try await manager.install()
+        clock.advance(by: 365 * 24 * 3600)
+        try await manager.recordUpdateCheck()
+        clock.advance(by: -365 * 24 * 3600 + 3 * 24 * 3600)
+        #expect(await manager.checkForUpdates().performed)
+    }
+
+    /// M2 review: replacing yt-dlp's folder killed running downloads. Each version now
+    /// has its own folder behind a symlink; old ones go only when nothing runs.
+    @Test func ytDlpVersionsLiveSideBySide() async throws {
+        let paths = try freshPaths()
+        try await ToolManager(paths: paths, client: try FakeToolServer().client).install([.ytDlp])
+        let first = ToolKind.ytDlp.executable(in: paths.tools).resolvingSymlinksInPath()
+        let manager = ToolManager(paths: paths, client: try FakeToolServer(ytDlpVersion: "2026.12.01").client)
+        try await manager.install([.ytDlp])
+        let link = ToolKind.ytDlp.installLocation(in: paths.tools)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "yt-dlp-versions/2026.12.01")
+        #expect(FileManager.default.isExecutableFile(atPath: first.path), "the old version stays for running downloads")
+        #expect(await ToolManager.check(.ytDlp, at: ToolKind.ytDlp.executable(in: paths.tools), repair: false).version == "2026.12.01")
+        // Same version again: a new folder, never the one in use.
+        try await manager.install([.ytDlp])
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "yt-dlp-versions/2026.12.01-2")
+        await manager.removeUnusedVersions()
+        let left = try FileManager.default.contentsOfDirectory(atPath: paths.tools.appending(path: "yt-dlp-versions").path)
+        #expect(left == ["2026.12.01-2"])
+        #expect(await manager.missingTools() == [.ffmpeg, .ffprobe, .deno])
+    }
+
+    /// M2 review: a failed attempt keeps its download so the next one can resume.
+    @Test func failedInstallKeepsItsDownloadForTheNextTry() async throws {
+        let paths = try freshPaths()
+        let broken = ToolManager(paths: paths, client: try FakeToolServer(failingTool: .deno).client)
+        await #expect(throws: ToolError.self) { try await broken.install([.deno]) }
+        let staging = paths.tools.appending(path: ".staging/deno")
+        #expect(FileManager.default.fileExists(atPath: staging.appending(path: "deno-aarch64-apple-darwin.zip").path))
+        try await ToolManager(paths: paths, client: try FakeToolServer().client).install([.deno])
+        #expect(!FileManager.default.fileExists(atPath: staging.path))
     }
 
     @Test func manifestIsTolerantAndRoundTrips() throws {
@@ -245,6 +303,10 @@ struct ToolManagerTests {
         #expect(tolerant.channel == .stable)
         try Data("not json".utf8).write(to: file)
         #expect(ToolManifest.load(from: file) == ToolManifest())
+        // M2 review: one unreadable entry must not drop the good ones.
+        try Data(#"{"tools":{"yt-dlp":{"version":"1","sha256":"x","installedAt":"2026-01-01T00:00:00Z","source":"https://a.b/c"},"deno":{"version":"2","sha256":"y","installedAt":"2026-01-01T00:00:00Z","source":"https://a.b/d","bytes":"many"}}}"#.utf8).write(to: file)
+        let partial = ToolManifest.load(from: file)
+        #expect(partial[.ytDlp]?.version == "1" && partial[.deno] == nil)
     }
 }
 
@@ -298,5 +360,61 @@ extension ToolManagerTests {
         let repaired = await ToolManager.check(.ytDlp, at: program, repair: true)
         #expect(repaired.version == "2026.10.26")
         #expect(repaired.detail == "ok")
+    }
+
+    /// M2 review: a crash is not a signature problem; the publisher's signature stays.
+    @Test func crashingProgramIsNotResigned() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "cratedigger-tests/crash-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = folder.appending(path: "main.c")
+        try "#include <stdlib.h>\nint main(void) { abort(); }\n".write(to: source, atomically: true, encoding: .utf8)
+        let program = folder.appending(path: "deno")
+        let compiled = try await ProcessRunner.run(URL(filePath: "/usr/bin/cc"), arguments: ["-o", program.path, source.path])
+        try #require(compiled.succeeded)
+        func signature() async throws -> String {
+            try await ProcessRunner.run(URL(filePath: "/usr/bin/codesign"), arguments: ["-dv", program.path]).errorOutput
+                .split(whereSeparator: \.isNewline).first { $0.hasPrefix("CodeDirectory") }.map(String.init) ?? ""
+        }
+        let before = try await signature()
+        let result = await ToolManager.check(.deno, at: program, repair: true)
+        #expect(result.version == nil)
+        #expect(result.detail == "crashed (signal \(SIGABRT))")
+        #expect(try await signature() == before)
+    }
+}
+
+@Suite("URLSessionHTTPClient")
+struct HTTPClientTests {
+    /// M2 review: URLSession can report a cancelled task as finished before `start`
+    /// stored the continuation; the download then hung forever.
+    @Test func completionBeforeStartStillResumes() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "cratedigger-tests/early-\(UUID().uuidString)")
+        let writer = FileWriter(destination: file, offset: 0) { _, _ in }
+        let session = URLSession(configuration: .ephemeral)
+        let task = session.dataTask(with: URL(string: "https://example.invalid/never")!)
+        writer.urlSession(session, task: task, didCompleteWithError: URLError(.cancelled))
+        await #expect(throws: URLError.self) {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                writer.start(continuation)
+            }
+        }
+        session.invalidateAndCancel()
+    }
+
+    @Test func cancelledDownloadReturnsInsteadOfHanging() async {
+        let file = FileManager.default.temporaryDirectory.appending(path: "cratedigger-tests/cancel-\(UUID().uuidString)")
+        let download = Task { try await URLSessionHTTPClient().download(from: URL(string: "https://example.invalid/x")!, to: file) { _, _ in } }
+        download.cancel()
+        await #expect(throws: (any Error).self) { try await download.value }
+    }
+
+    @Test func serverTroubleIsRetriedButMissingFilesAreNot() {
+        let url = URL(string: "https://example.com/a.zip")!
+        #expect(URLSessionHTTPClient.isTransient(HTTPError.status(503, url)))
+        #expect(URLSessionHTTPClient.isTransient(HTTPError.status(429, url)))
+        #expect(!URLSessionHTTPClient.isTransient(HTTPError.status(404, url)))
+        #expect(URLSessionHTTPClient.isTransient(URLError(.timedOut)))
+        #expect(!URLSessionHTTPClient.isTransient(URLError(.cancelled)))
+        #expect(!URLSessionHTTPClient.isTransient(CancellationError()))
     }
 }

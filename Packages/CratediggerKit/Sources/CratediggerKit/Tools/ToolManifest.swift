@@ -37,9 +37,15 @@ public struct ToolManifest: Codable, Sendable, Equatable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         formatVersion = (try? c.decodeIfPresent(Int.self, forKey: .formatVersion)) ?? 1
-        tools = (try? c.decodeIfPresent([String: Entry].self, forKey: .tools)) ?? [:]
+        // One unreadable entry (an older or newer app wrote it) must not drop the others.
+        tools = ((try? c.decodeIfPresent([String: LossyEntry].self, forKey: .tools)) ?? [:]).compactMapValues(\.entry)
         channel = (try? c.decodeIfPresent(UpdateChannel.self, forKey: .channel)) ?? .stable
         lastUpdateCheck = try? c.decodeIfPresent(Date.self, forKey: .lastUpdateCheck)
+    }
+
+    struct LossyEntry: Decodable {
+        let entry: Entry?
+        init(from decoder: any Decoder) throws { entry = try? Entry(from: decoder) }
     }
 
     /// Missing or unreadable file → empty manifest (tools get reinstalled).

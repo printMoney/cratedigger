@@ -88,19 +88,88 @@ public enum JobRunner {
         handle.started(process.processIdentifier)
         if handle.wasInterrupted { handle.interrupt() } // paused before it even started
 
-        await readLines(pipe.fileHandleForReading, onLine)
+        let reader = LineReader(pipe.fileHandleForReading, onLine: onLine)
         let exit = await exitBox.value()
         handle.ended()
+        // Drain what is left. A leftover child process may hold the pipe open, so the
+        // end of output is awaited for at most 2 s after yt-dlp itself has exited.
+        await reader.finish(within: .seconds(2))
         return exit
     }
 
-    static func readLines(_ handle: FileHandle, _ onLine: @Sendable (String) -> Void) async {
-        do {
-            for try await line in handle.bytes.lines { onLine(line) }
-        } catch {
-            // A read error ends the stream; the exit status tells what happened.
+    /// Reads a pipe through its own readability handler and calls `onLine` once per
+    /// line, in order. (`FileHandle.bytes` was tried first: a quiet pipe held up the
+    /// readers of every other running job, see DownloadEngineTests.)
+    final class LineReader: @unchecked Sendable {
+        private let lock = NSLock()
+        private let handle: FileHandle
+        private let onLine: @Sendable (String) -> Void
+        private var buffer = Data()
+        private var ended = false
+        private var waiter: CheckedContinuation<Void, Never>?
+
+        init(_ handle: FileHandle, onLine: @escaping @Sendable (String) -> Void) {
+            self.handle = handle
+            self.onLine = onLine
+            handle.readabilityHandler = { [weak self] readable in
+                self?.receive(readable.availableData)
+            }
         }
-        try? handle.close()
+
+        private func receive(_ data: Data) {
+            if data.isEmpty {
+                stop() // end of output
+                return
+            }
+            lock.withLock {
+                guard !ended else { return }
+                buffer.append(data)
+                emitCompleteLines()
+            }
+        }
+
+        /// Called with the lock held, so lines leave in order.
+        private func emitCompleteLines() {
+            while let index = buffer.firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
+                let line = buffer[buffer.startIndex..<index]
+                buffer.removeSubrange(buffer.startIndex...index)
+                if !line.isEmpty { onLine(String(decoding: line, as: UTF8.self)) }
+            }
+        }
+
+        /// Waits for the end of output, or `grace`, whichever comes first.
+        func finish(within grace: Duration) async {
+            let timer = Task {
+                try? await Task.sleep(for: grace)
+                self.stop()
+            }
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let done = lock.withLock { () -> Bool in
+                    if ended { return true }
+                    waiter = continuation
+                    return false
+                }
+                if done { continuation.resume() }
+            }
+            timer.cancel()
+        }
+
+        private func stop() {
+            let waiting = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+                guard !ended else { return nil }
+                ended = true
+                emitCompleteLines()
+                if !buffer.isEmpty {
+                    onLine(String(decoding: buffer, as: UTF8.self))
+                    buffer.removeAll()
+                }
+                defer { waiter = nil }
+                return waiter
+            }
+            handle.readabilityHandler = nil
+            try? handle.close()
+            waiting?.resume()
+        }
     }
 
     /// Delivers the exit status once, whether it arrives before or after anyone waits.

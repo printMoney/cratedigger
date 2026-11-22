@@ -52,19 +52,31 @@ struct ToolsSettingsView: View {
                         .help("Checks once a day at launch. YouTube often breaks older yt-dlp versions.")
                 }
             } footer: {
-                if let message = tools.updateMessage {
-                    Text(message).foregroundStyle(.secondary)
-                } else if let last = tools.lastUpdateCheck {
-                    Text("Last checked \(last.formatted(.relative(presentation: .named))).").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    if let error = tools.installError {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .textSelection(.enabled)
+                    }
+                    if let message = tools.updateMessage {
+                        Text(message).foregroundStyle(.secondary)
+                    } else if let last = tools.lastUpdateCheck {
+                        Text("Last checked \(last.formatted(.relative(presentation: .named))).").foregroundStyle(.secondary)
+                    }
                 }
             }
 
             Section {
                 HStack {
                     if tools.location == .managed {
-                        Button("Check for Updates") { Task { await tools.checkForUpdates(force: true) } }
-                            .disabled(tools.isChecking || tools.isInstalling)
-                        Button("Reinstall") { Task { await tools.installAll() } }
+                        if tools.pendingUpdates.isEmpty {
+                            Button("Check for Updates") { Task { await tools.checkForUpdates(force: true) } }
+                                .disabled(tools.isChecking || tools.isInstalling)
+                        } else {
+                            Button("Install Updates") { Task { await tools.installPendingUpdates() } }
+                                .disabled(tools.isInstalling)
+                        }
+                        Button("Reinstall") { Task { await tools.reinstallAll() } }
                             .disabled(tools.isInstalling)
                             .help("Downloads and verifies all four tools again")
                     }

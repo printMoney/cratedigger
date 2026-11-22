@@ -1,0 +1,106 @@
+{
+ "_type": "playlist",
+ "id": "UCKydEBEvAU5zkN8o1snt62A",
+ "title": "Vinyle Archéologie - Videos",
+ "uploader": "Vinyle Archéologie",
+ "uploader_id": "@VinyleArcheologie",
+ "channel": "Vinyle Archéologie",
+ "channel_id": "UCKydEBEvAU5zkN8o1snt62A",
+ "playlist_count": 5686,
+ "webpage_url": "https://www.youtube.com/channel/UCKydEBEvAU5zkN8o1snt62A/videos",
+ "extractor_key": "YoutubeTab",
+ "availability": "public",
+ "thumbnails": [
+  {
+   "url": "https://yt3.googleusercontent.com/Y1RLUabvET9BMiozEKrE7orlyMgMZmnZGRm21ke8kPC8ZLQDZBfT1FzJHthyyH4Q4KF1cCg256U=w1060-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj",
+   "height": 175,
+   "width": 1060,
+   "preference": -10,
+   "id": "0",
+   "resolution": "1060x175"
+  },
+  {
+   "url": "https://yt3.googleusercontent.com/Y1RLUabvET9BMiozEKrE7orlyMgMZmnZGRm21ke8kPC8ZLQDZBfT1FzJHthyyH4Q4KF1cCg256U=w1138-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj",
+   "height": 188,
+   "width": 1138,
+   "preference": -10,
+   "id": "1",
+   "resolution": "1138x188"
+  },
+  {
+   "url": "https://yt3.googleusercontent.com/Y1RLUabvET9BMiozEKrE7orlyMgMZmnZGRm21ke8kPC8ZLQDZBfT1FzJHthyyH4Q4KF1cCg256U=w1707-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj",
+   "height": 283,
+   "width": 1707,
+   "preference": -10,
+   "id": "2",
+   "resolution": "1707x283"
+  },
+  {
+   "url": "https://yt3.googleusercontent.com/Y1RLUabvET9BMiozEKrE7orlyMgMZmnZGRm21ke8kPC8ZLQDZBfT1FzJHthyyH4Q4KF1cCg256U=w2120-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj",
+   "height": 351,
+   "width": 2120,
+   "preference": -10,
+   "id": "3",
+   "resolution": "2120x351"
+  },
+  {
+   "url": "https://yt3.googleusercontent.com/Y1RLUabvET9BMiozEKrE7orlyMgMZmnZGRm21ke8kPC8ZLQDZBfT1FzJHthyyH4Q4KF1cCg256U=w2276-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj",
+   "height": 377,
+   "width": 2276,
+   "preference": -10,
+   "id": "4",
+   "resolution": "2276x377"
+  },
+  {
+   "url": "https://yt3.googleusercontent.com/Y1RLUabvET9BMiozEKrE7orlyMgMZmnZGRm21ke8kPC8ZLQDZBfT1FzJHthyyH4Q4KF1cCg256U=w2560-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj",
+   "height": 424,
+   "width": 2560,
+   "preference": -10,
+   "id": "5",
+   "resolution": "2560x424"
+  },
+  {
+   "url": "https://yt3.googleusercontent.com/Y1RLUabvET9BMiozEKrE7orlyMgMZmnZGRm21ke8kPC8ZLQDZBfT1FzJHthyyH4Q4KF1cCg256U=s0",
+   "id": "banner_uncropped",
+   "preference": -5
+  },
+  {
+   "url": "https://yt3.googleusercontent.com/Pc8GjAeI72igLwTKE317zeUr7QJ-N6z12BbEKPFKG9dXOsOkpiEy5RtTrVCEWwt--3of-PtHpQ=s900-c-k-c0x00ffffff-no-rj",
+   "height": 900,
+   "width": 900,
+   "id": "7",
+   "resolution": "900x900"
+  },
+  {
+   "url": "https://yt3.googleusercontent.com/Pc8GjAeI72igLwTKE317zeUr7QJ-N6z12BbEKPFKG9dXOsOkpiEy5RtTrVCEWwt--3of-PtHpQ=s0",
+   "id": "avatar_uncropped",
+   "preference": 1
+  }
+ ],
+ "entries": [
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "Ooz7CKMg5E0",
+   "title": "Max Roach / January V",
+   "duration": 207,
+   "url": "https://www.youtube.com/watch?v=Ooz7CKMg5E0"
+  },
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "Q88jlfh6y7w",
+   "title": "Donna Kime / Golden Pony",
+   "duration": 226,
+   "url": "https://www.youtube.com/watch?v=Q88jlfh6y7w"
+  },
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "vmZ4t9hwSdU",
+   "title": "Steve Kuhn / One I Could Have Loved",
+   "duration": 289,
+   "url": "https://www.youtube.com/watch?v=vmZ4t9hwSdU"
+  }
+ ]
+}

@@ -1,0 +1,48 @@
+{
+ "_type": "video",
+ "id": "BHcfpV8vUZU",
+ "title": "Orchestra Mc Karl / Target",
+ "fulltitle": "Orchestra Mc Karl / Target",
+ "uploader": "Vinyle Archéologie",
+ "uploader_id": "@VinyleArcheologie",
+ "channel": "Vinyle Archéologie",
+ "channel_id": "UCKydEBEvAU5zkN8o1snt62A",
+ "duration": 186,
+ "upload_date": "20220407",
+ "release_year": null,
+ "webpage_url": "https://www.youtube.com/watch?v=BHcfpV8vUZU",
+ "extractor_key": "Youtube",
+ "format_id": "140",
+ "ext": "m4a",
+ "acodec": "mp4a.40.2",
+ "vcodec": "none",
+ "abr": 129.501,
+ "asr": 44100,
+ "height": null,
+ "width": null,
+ "filesize": 3014908,
+ "filesize_approx": 3014896,
+ "thumbnail": "https://i.ytimg.com/vi/BHcfpV8vUZU/hqdefault.jpg",
+ "live_status": "not_live",
+ "availability": "public",
+ "categories": [
+  "Music"
+ ],
+ "thumbnails": [
+  {
+   "url": "https://i.ytimg.com/vi_webp/BHcfpV8vUZU/hq720.webp",
+   "preference": -2,
+   "id": "39"
+  },
+  {
+   "url": "https://i.ytimg.com/vi/BHcfpV8vUZU/maxresdefault.jpg",
+   "preference": -1,
+   "id": "40"
+  },
+  {
+   "url": "https://i.ytimg.com/vi_webp/BHcfpV8vUZU/maxresdefault.webp",
+   "preference": 0,
+   "id": "41"
+  }
+ ]
+}

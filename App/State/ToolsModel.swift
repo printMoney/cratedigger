@@ -27,11 +27,15 @@ final class ToolsModel {
     private(set) var statuses: [ToolStatus] = []
     private(set) var isInstalling = false
     private(set) var isChecking = false
+    /// Last install or update failure, shown in onboarding and Settings ▸ Tools.
     private(set) var installError: String?
     private(set) var updateMessage: String?
     private(set) var lastUpdateCheck: Date?
+    /// Found by the daily check while "Update automatically" is off.
+    private(set) var pendingUpdates: [ToolUpdate] = []
     /// Shows the first-run sheet.
     var needsOnboarding = false
+    private var launched = false
 
     var location: ToolLocation {
         didSet {
@@ -67,8 +71,21 @@ final class ToolsModel {
 
     // MARK: - Launch
 
-    /// At launch: first run → onboarding; otherwise a quiet daily update check.
+    /// Called when the main window appears. The work runs in a task the model owns:
+    /// closing the window must not cancel an install or update halfway.
+    func launch() {
+        guard !launched else { return }
+        launched = true
+        Task {
+            await start()
+            if DemoOptions.autoInstall, needsOnboarding { await installMissing() }
+        }
+    }
+
+    /// First run → onboarding; otherwise the daily update check.
     func start() async {
+        // Nothing downloads yet at launch, so older yt-dlp versions can go.
+        await manager.removeUnusedVersions()
         channel = await manager.manifest().channel
         lastUpdateCheck = await manager.manifest().lastUpdateCheck
         if location == .managed, !(await manager.missingTools()).isEmpty {
@@ -77,7 +94,7 @@ final class ToolsModel {
             return
         }
         await refresh()
-        if location == .managed, autoUpdate { await checkForUpdates(force: false, install: true) }
+        if location == .managed { await checkForUpdates(force: false) }
     }
 
     /// Latest versions and their download sizes (from the HTTP headers).
@@ -102,16 +119,34 @@ final class ToolsModel {
 
     // MARK: - Install and update
 
-    func installAll() async {
+    /// Onboarding's Install / Try Again: only what is missing (or failed last time).
+    func installMissing() async {
+        let missing = await manager.missingTools()
+        await install(missing.isEmpty ? ToolKind.allCases : missing)
+    }
+
+    /// Settings ▸ Tools ▸ Reinstall.
+    func reinstallAll() async {
         await install(ToolKind.allCases)
     }
 
-    func reinstall(_ kind: ToolKind) async {
-        await install([kind])
+    func installPendingUpdates() async {
+        let kinds = pendingUpdates.map(\.kind)
+        guard !kinds.isEmpty else { return }
+        updateMessage = "Updating \(names(pendingUpdates))…"
+        await install(kinds)
+        if installError == nil {
+            updateMessage = "Updated \(names(pendingUpdates))."
+            pendingUpdates = []
+            try? await manager.recordUpdateCheck()
+            lastUpdateCheck = await manager.manifest().lastUpdateCheck
+        } else {
+            updateMessage = nil
+        }
     }
 
     private func install(_ kinds: [ToolKind]) async {
-        guard !isInstalling else { return }
+        guard !isInstalling, !kinds.isEmpty else { return }
         isInstalling = true
         installError = nil
         for kind in kinds { update(kind) { $0.phase = .waiting } }
@@ -126,32 +161,34 @@ final class ToolsModel {
         await consumer.value
         isInstalling = false
         await refresh()
-        lastUpdateCheck = await manager.manifest().lastUpdateCheck
     }
 
-    func checkForUpdates(force: Bool, install: Bool = false) async {
+    /// The daily check (SPEC §12): always looks, installs right away when "Update
+    /// automatically" is on, otherwise offers "Install Updates". The check is recorded
+    /// only when nothing is left to do, so a failed update is retried next launch.
+    func checkForUpdates(force: Bool) async {
         guard !isChecking, !isInstalling else { return }
         isChecking = true
-        defer { isChecking = false }
-        do {
-            let updates = try await manager.availableUpdates(force: force)
-            lastUpdateCheck = await manager.manifest().lastUpdateCheck
-            if updates.isEmpty {
+        let check = await manager.checkForUpdates(force: force)
+        isChecking = false
+        guard check.performed else { return }
+        let problems = check.failures.sorted { $0.key.rawValue < $1.key.rawValue }
+            .map { "\($0.key.displayName): \($0.value)" }.joined(separator: "\n")
+        pendingUpdates = check.updates
+        if check.updates.isEmpty {
+            if problems.isEmpty {
+                try? await manager.recordUpdateCheck()
                 updateMessage = force ? "Everything is up to date." : nil
-                return
-            }
-            let names = updates.map { "\($0.kind.displayName) \($0.release.version)" }.joined(separator: ", ")
-            if install || autoUpdate {
-                updateMessage = "Updating \(names)…"
-                isChecking = false
-                await self.install(updates.map(\.kind))
-                updateMessage = installError == nil ? "Updated \(names)." : nil
             } else {
-                updateMessage = "Available: \(names)."
+                updateMessage = "Couldn't check every tool:\n\(problems)"
             }
-        } catch {
-            updateMessage = "Couldn't check for updates: \(error)"
+        } else if autoUpdate {
+            await installPendingUpdates()
+        } else {
+            updateMessage = "Update available: \(names(check.updates))."
+            if problems.isEmpty { try? await manager.recordUpdateCheck() }
         }
+        lastUpdateCheck = await manager.manifest().lastUpdateCheck
     }
 
     func setChannel(_ channel: UpdateChannel) async {
@@ -165,6 +202,10 @@ final class ToolsModel {
     }
 
     // MARK: - Helpers
+
+    private func names(_ updates: [ToolUpdate]) -> String {
+        updates.map { "\($0.kind.displayName) \($0.release.version)" }.joined(separator: ", ")
+    }
 
     private func apply(_ event: ToolInstallEvent) {
         update(event.kind) { row in
