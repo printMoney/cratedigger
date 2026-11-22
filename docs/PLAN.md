@@ -77,15 +77,20 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
   - `cdctl` accepts `--cover` so it can stand in for the app as yt-dlp's cover hook in smoke runs.
   - The AV1 `-S` sort may prefer VP9 when a video has no AV1 — check with a real run in M3 before relying on it.
 - For M3 (from the review): probe with `selectionArguments`; badge with `effectiveFormat`; on "No Videos tab" retry once with `channelURLWithoutTab`; refine `.unknown` (archive.org, generic pages) from the probe's entry count; count archive skips as probe entries minus items seen.
-- **Resume here next session:** M2 Tools (ToolManifest/ToolManager, then onboarding UI).
 
 ### M2 Tools — proof: fresh tools folder → all three installed; versions print from the app and `cdctl`
-- [ ] `ToolManifest` + `ToolManager` (install, SHA-256 verify, update check once a day, stable/nightly, Homebrew option)
-- [ ] Recovery: ad-hoc `codesign`, clear quarantine, retry
+- [x] `ToolManifest` (`tools/manifest.json`: version, SHA-256, source, size, install date, channel, last check; tolerant decoding) + `ToolManager` actor: install, SHA-256 verify, unpack with `ditto`, test-run from staging, swap in (old copy restored on failure), update check once a day, stable/nightly, Homebrew option (`ToolLocation`)
+- [x] `ToolSources`: latest versions from redirects (GitHub `/releases/latest`, martin-riedl `redirect/latest`) — no GitHub API, no rate limit; checksums from `SHA2-256SUMS`, `<asset>.sha256`, `<asset>.sha256sum`
+- [x] `URLSessionHTTPClient`: resumable downloads (Range + 206, retries), sizes from HTTP headers via a 1-byte range request (HEAD is unreliable on martin-riedl.de), redirects read with GET without following
+- [x] Recovery: program killed by macOS → clear quarantine, ad-hoc `codesign`, retry (tested with a real unsigned binary)
 - [x] Measure yt-dlp one-file vs zip start-up, keep the faster (verify) → zip build, 24× faster start (see verify table)
-- [ ] `cdctl tools install|versions`
-- [ ] Onboarding UI (one button, real progress), Settings ▸ Tools
-- Evidence:
+- [x] `cdctl tools install|versions|updates|sizes`
+- [x] Onboarding sheet (one Install button, per-tool size → progress → checkmark, "Use Homebrew Tools" when available) and Settings ▸ Tools (versions, Use, yt-dlp releases, Update automatically, Check for Updates, Reinstall, Show in Finder); daily auto-update at launch
+- Evidence (2026-11-22): `scripts/test.sh` → `TESTS OK (148 tests)` in 22 suites (13 new: sources, manifest, install with a fake server, bad checksum keeps the working version, broken program not installed, once-a-day updates, process timeouts, signature repair); `scripts/build.sh` → `BUILD OK (Release)`, 0 warnings.
+- Evidence, real network: `CRATEDIGGER_HOME=build/fresh-home cdctl tools install` on an empty folder installed yt-dlp 2026.10.26 (54.2 MB), FFmpeg 9.1 (28.6 MB), FFprobe 9.1 (28.5 MB), Deno 2.9.8 (38.8 MB) in 16 s, all SHA-256 verified; `cdctl tools versions` → all four "ok". The installed yt-dlp + FFmpeg ran the golden M4A recipe offline: 720×720 cover, tags, no warnings.
+- Evidence, app (screenshots in `build/shots/`, not committed): Debug app with an empty `CRATEDIGGER_HOME` showed the onboarding with versions and sizes (150.1 MB); with `--demo-auto-install` it installed everything itself (in-progress and "All set." states captured); Settings ▸ Tools and the main window show all four versions with green checks; "Last checked" proves the launch-time update check.
+- Decisions: tools layout `tools/yt-dlp/yt-dlp_macos` (+ `_internal/`), `tools/ffmpeg`, `tools/ffprobe`, `tools/deno` (`ToolPaths.managed`); DEBUG launch flags `--demo-auto-install`, `--demo-open-settings`; screenshots are taken by running the app binary directly with `CRATEDIGGER_HOME` and capturing only our windows (`build/bin/winid` + `screencapture -l`).
+- **Resume here next session:** M3 Engine (JobRunner → DownloadEngine → ProbeService → `cdctl probe|download` → smoke scenarios).
 
 ### M3 Engine — proof: smoke scenarios 1–6 pass via `cdctl`
 - [ ] `JobRunner` (Process with argv, line reading, PATH, SIGINT pause, cancel cleanup)
@@ -150,7 +155,7 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 
 | # | Must item | Milestone | Evidence |
 |---|---|---|---|
-| [ ] 1 | Tool manager and onboarding | M2 | |
+| [x] 1 | Tool manager and onboarding | M2 | Fresh-folder install via `cdctl` and via the app (screenshots), versions in Settings ▸ Tools; 13 tests (M2) |
 | [ ] 2 | Smart field, multi-link, classifier, probe, detection card | M1, M3, M4 | |
 | [~] 3 | Presets + `ArgumentBuilder` with golden tests | M1 | Kit done: Appendix B exact + golden files for 6 presets × 7 kinds (M1). Preset picker UI in M4. |
 | [ ] 4 | Queue engine, line protocol, pause/resume/cancel, parallel, logs, Copy command | M3, M4 | |
@@ -199,7 +204,7 @@ Packages/CratediggerKit/
     Probe/    ProbeService, ProbeModels, QualityBadge
     Recipes/  Preset, DownloadOptions, ArgumentBuilder, FilenameTemplates, MatchFilters, ShellQuote, TemplatePreview
     Engine/   DownloadEngine, JobRunner, LineProtocolParser, QualityVerdict, ErrorInterpreter, Job (spec/state/snapshot), JobLog
-    Tools/    ToolManager, ToolManifest, ToolSources, FileDownloader, Checksums
+    Tools/    ToolManager, ToolManifest, ToolKind, ToolSources (+ Checksums), HTTPClient
     Cover/    CoverProcessor, CoverCLI
     Library/  Store, Models (JobRecord, HistoryEntry, Subscription), ArchiveFile
     System/   NotificationText, AppleMusicHandoff, KeepAwake, Capabilities, WhereFroms, DiskSpace, Playability

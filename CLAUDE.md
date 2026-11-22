@@ -6,7 +6,8 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Build (clean Release, fails on any error or warning): `scripts/build.sh` · Debug: `scripts/build.sh Debug` · faster: `INCREMENTAL=1 scripts/build.sh Debug`
 - Tests (Swift Testing, `Packages/CratediggerKit`): `scripts/test.sh` · one suite: `scripts/test.sh --filter URLClassifier` · enforce count: `MIN_TESTS=120 scripts/test.sh`
 - Golden argument files (`Tests/…/Fixtures/Golden/`): after an intended recipe change `CRATEDIGGER_RECORD=1 scripts/test.sh --filter Golden`, review the diff, rerun normally.
-- Run the app: `scripts/run.sh [app arguments]`
+- Run the app: `scripts/run.sh [app arguments]` · with a test home: run `build/DerivedData/Build/Products/Debug/Cratedigger.app/Contents/MacOS/Cratedigger` directly with `CRATEDIGGER_HOME=…` (DEBUG flags: `--demo-auto-install`, `--demo-open-settings`)
+- Tools from the command line: `cdctl tools install|versions|updates|sizes` (honours `CRATEDIGGER_HOME`)
 - Smoke tests (real network): `scripts/smoke.sh` → must print `SMOKE OK`
 - Screenshots: `scripts/screenshots.sh` (captures only our windows via `build/bin/winid` + `screencapture -l`)
 - Release zip: `scripts/release.sh`
@@ -31,4 +32,5 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - martin-riedl.de sometimes answers `HEAD` with 404: use `GET` to learn download sizes.
 - With `--print`, yt-dlp writes ITEM/PROGRESS/DONE to stdout but PP lines, warnings and errors to stderr: read both pipes. Archive skips print nothing.
 - Offline yt-dlp experiments: `--enable-file-urls` with `file://` media, or `--load-info-json` (playlist fields are dropped there). `cdctl --cover` stands in for the app as the cover hook.
+- Settings/sheet screenshots: `screencapture -l <id>` of a sheet captures the parent window with the sheet; find ids with `build/bin/winid Cratedigger`.
 - Swift Testing: no `#require` inside another `#require` (macro recursion error); the test count is per test function, not per parameterized case.

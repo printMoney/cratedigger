@@ -16,7 +16,7 @@ DerivedData/
 build/
 
 # Downloaded helper tools and media: never commit
-tools/
+/tools/
 *.part
 *.ytdl
 *.m4a
