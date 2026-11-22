@@ -145,7 +145,10 @@ public enum ArgumentBuilder {
             if let filter = MatchFilters.expression(for: options.filters) { args += ["--match-filters", filter] }
             if let max = options.filters.maxDownloads, max > 0 { args += ["--max-downloads", String(max)] }
         }
-        args += paceArguments(options.pace, itemCount: request.kind.isCollection ? request.itemCount : nil)
+        // Pace follows what will actually download: 3 of a 5,000-video channel is a small job.
+        var paceCount = request.kind.isCollection ? request.itemCount : nil
+        if let count = paceCount, let max = options.filters.maxDownloads, max > 0 { paceCount = min(count, max) }
+        args += paceArguments(options.pace, itemCount: paceCount)
         args += networkArguments(context.network)
 
         let extra = options.extraArguments.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -162,15 +165,19 @@ public enum ArgumentBuilder {
     /// `ytsearchN:<query>` for search jobs (from the results-page URL the classifier
     /// produces); nil for everything else. N is the item count, 1…100, default 20.
     public static func searchTarget(for request: JobRequest) -> String? {
+        guard request.kind == .search else { return nil }
+        return searchTarget(for: request.url, count: request.itemCount ?? searchResultCount)
+    }
+
+    /// `ytsearchN:<query>` from a YouTube results-page URL, N clamped to 1…100.
+    public static func searchTarget(for url: URL, count: Int) -> String? {
         // YouTube's results URLs are form-encoded: "+" is a space (a real "+" is %2B).
-        guard request.kind == .search,
-              let raw = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+        guard let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .percentEncodedQueryItems?.first(where: { $0.name == "search_query" })?.value,
               let query = raw.replacingOccurrences(of: "+", with: " ").removingPercentEncoding?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
               !query.isEmpty else { return nil }
-        let count = min(max(request.itemCount ?? searchResultCount, 1), 100)
-        return "ytsearch\(count):\(query)"
+        return "ytsearch\(min(max(count, 1), 100)):\(query)"
     }
 
     /// The preset that actually runs: an M4A job for a lossless source becomes ALAC (SPEC §7).
@@ -217,10 +224,17 @@ public enum ArgumentBuilder {
             return ["-f", format.formatSelector(), "-x", "--audio-format", "alac",
                     "--postprocessor-args", "ExtractAudio+ffmpeg_o:-c:a alac"]
         case .mp4:
-            let codec = context.hardwareAV1 ? "vcodec:av01" : "vcodec:h264"
             let cap = options.resolutionCap == .none ? "" : "res:\(options.resolutionCap.rawValue),"
+            if context.hardwareAV1 {
+                // "-S vcodec:av01" alone ranks VP9 above H.264, so a video without AV1 came
+                // out as VP9 in MP4, which QuickTime can't play (verified 2026-11-22,
+                // jHz9qwFClh4). Leaving VP8/VP9 out keeps the order AV1 > HEVC > H.264.
+                return ["--merge-output-format", "mp4", "--remux-video", "mp4",
+                        "-f", "bv*[vcodec!^=vp]+ba/b[vcodec!^=vp]/bv*+ba/b",
+                        "-S", "\(cap)vcodec:av01,lang,quality,res,fps,hdr:12,acodec:aac"]
+            }
             return ["--merge-output-format", "mp4", "--remux-video", "mp4",
-                    "-S", "\(cap)\(codec),lang,quality,res,fps,hdr:12,acodec:aac"]
+                    "-S", "\(cap)vcodec:h264,lang,quality,res,fps,hdr:12,acodec:aac"]
         case .originalVideo:
             var args = ["-f", format.formatSelector(), "--merge-output-format", "mkv"]
             if options.resolutionCap != .none { args += ["-S", "res:\(options.resolutionCap.rawValue)"] }
@@ -280,9 +294,25 @@ public enum ArgumentBuilder {
         default:
             break
         }
-        if options.descriptionInComment { args += ["--parse-metadata", "description:(?s)(?P<meta_comment>.+)"] }
+        if options.descriptionInComment {
+            args += ["--parse-metadata", "description:(?s)(?P<meta_comment>.+)"]
+        } else if usesVorbisComments(request) {
+            // Ogg/Opus/FLAC tags have one DESCRIPTION field for both "comment" and
+            // "description", and the description won (smoke run, 2026-11-22): drop it so
+            // the comment stays the source URL (SPEC §10).
+            args += ["--parse-metadata", ":(?P<meta_description>)", "--parse-metadata", ":(?P<meta_synopsis>)"]
+        }
         if options.clearGenre { args += ["--parse-metadata", ":(?P<meta_genre>)"] }
         return args
+    }
+
+    /// Presets whose output can be Opus, Vorbis or FLAC (Vorbis-comment tags).
+    static func usesVorbisComments(_ request: JobRequest) -> Bool {
+        switch effectiveFormat(for: request) {
+        case .originalAudio: true
+        case .lossless: request.format == .lossless && request.options.losslessCodec == .flac
+        default: false
+        }
     }
 
     static func paceArguments(_ pace: Pace, itemCount: Int?) -> [String] {

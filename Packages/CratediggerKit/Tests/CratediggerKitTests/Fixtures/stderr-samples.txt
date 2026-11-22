@@ -41,4 +41,6 @@ missingChannelTab source ERROR: [youtube:tab] @SomeArtist-Topic: This channel do
 missingChannelTab source ERROR: [youtube:tab] @discodelicdiscosviajantes6959: This channel does not have a podcasts tab
 other source ERROR: Postprocessing: Conversion failed!
 other source ERROR: [youtube:tab] @discodelicdiscosviajantes6959: Unable to recognize tab page
-other source ERROR: [soundcloud] 123456: Unable to download JSON metadata: HTTP Error 404: Not Found
+notFound source ERROR: [soundcloud] 123456: Unable to download JSON metadata: HTTP Error 404: Not Found
+notFound smoke ERROR: [generic] this-is-not-a-video: Unable to download webpage: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)
+notFound smoke ERROR: [youtube:tab] @discodelicdiscosviajantes6959: Unable to download API page: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)

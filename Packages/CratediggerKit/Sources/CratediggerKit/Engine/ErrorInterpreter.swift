@@ -14,6 +14,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
     case notYetReleased
     case unavailable
     case network
+    case notFound
     case unsupportedURL
     case missingChannelTab
     case formatUnavailable
@@ -33,6 +34,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .notYetReleased: "Not released yet"
         case .unavailable: "Unavailable"
         case .network: "No connection"
+        case .notFound: "Not found"
         case .unsupportedURL: "Site not supported"
         case .missingChannelTab: "No Videos tab"
         case .formatUnavailable: "Quality not offered"
@@ -55,6 +57,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .notYetReleased: "Not released yet."
         case .unavailable: "Unavailable: skipped."
         case .network: "Can't reach the site. Check your internet connection."
+        case .notFound: "Nothing was found at this link. It may be mistyped, private or deleted."
         case .unsupportedURL: "yt-dlp doesn't support this site."
         case .missingChannelTab: "This channel has no Videos tab (common for automatic “Topic” channels)."
         case .formatUnavailable: "That quality isn't offered for this item."
@@ -76,6 +79,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .notYetReleased: .retryLater
         case .unavailable: .skip
         case .network: .retry
+        case .notFound: .none
         case .unsupportedURL: .none
         case .missingChannelTab: .downloadAllUploads
         case .formatUnavailable: .retryRelaxedFormat
@@ -155,7 +159,7 @@ public enum ErrorAction: String, Sendable, Codable {
 }
 
 /// A friendly reading of yt-dlp's stderr.
-public struct Diagnosis: Sendable, Equatable {
+public struct Diagnosis: Sendable, Equatable, Codable {
     public var kind: ErrorKind
     /// The line that matched, verbatim.
     public var line: String
@@ -212,6 +216,9 @@ public enum ErrorInterpreter {
             #"nodename nor servname"#, #"Network is unreachable"#, #"No route to host"#, #"timed out"#,
             #"Connection refused"#, #"Connection reset by peer"#, #"Temporary failure in name resolution"#,
             #"Internet connection appears to be offline"#,
+        ]),
+        Rule(kind: .notFound, patterns: [
+            #"HTTP Error 404"#, #"Requested entity was not found"#, #"The playlist does not exist"#, #"This channel does not exist"#,
         ]),
         Rule(kind: .unsupportedURL, patterns: [#"Unsupported URL"#]),
         Rule(kind: .missingChannelTab, patterns: [#"This channel does not have an? \w+ tab"#]),

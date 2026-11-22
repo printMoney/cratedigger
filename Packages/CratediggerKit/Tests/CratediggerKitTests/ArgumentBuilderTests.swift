@@ -91,6 +91,8 @@ struct ArgumentBuilderTests {
         request.options.resolutionCap = .p1080
         let args = try ArgumentBuilder.arguments(for: request, context: context)
         #expect(args.contains("res:1080,vcodec:av01,lang,quality,res,fps,hdr:12,acodec:aac"))
+        // Smoke run: without the filter a video with no AV1 came out as VP9, which QuickTime can't play.
+        #expect(args.contains("bv*[vcodec!^=vp]+ba/b[vcodec!^=vp]/bv*+ba/b"))
         #expect(try ArgumentBuilder.arguments(for: Golden.request(.mp4, .single), context: Golden.context)
             .contains("vcodec:h264,lang,quality,res,fps,hdr:12,acodec:aac"))
     }
@@ -160,6 +162,10 @@ struct ArgumentBuilderTests {
     @Test func paceDependsOnItemCount() throws {
         #expect(!(try ArgumentBuilder.arguments(for: Golden.request(.m4a, .channel, items: 50), context: Golden.context)).contains("--sleep-requests"))
         #expect(try ArgumentBuilder.arguments(for: Golden.request(.m4a, .channel, items: 51), context: Golden.context).contains("--sleep-requests"))
+        // Three downloads from a 5,686-video channel are a small job: no sleeps.
+        var few = Golden.request(.m4a, .channel, items: 5686)
+        few.options.filters.maxDownloads = 3
+        #expect(!(try ArgumentBuilder.arguments(for: few, context: Golden.context)).contains("--sleep-requests"))
         var gentle = Golden.request(.m4a, .playlist, items: 5)
         gentle.options.pace = .gentle
         let args = try ArgumentBuilder.arguments(for: gentle, context: Golden.context)
@@ -191,6 +197,22 @@ struct ArgumentBuilderTests {
         #expect(args.contains("--limit-rate") && args.contains("2M"))
         #expect(args.contains("socks5://127.0.0.1:1080"))
         #expect(Array(args.drop { $0 != "--cookies-from-browser" }.prefix(2)) == ["--cookies-from-browser", "firefox"])
+    }
+
+    @Test func vorbisCommentFormatsKeepTheSourceURLInTheComment() throws {
+        func args(_ format: OutputFormat, flac: Bool = false, description: Bool = false) throws -> [String] {
+            var request = Golden.request(format, .single, items: nil)
+            if flac { request.options.losslessCodec = .flac }
+            request.options.descriptionInComment = description
+            return try ArgumentBuilder.arguments(for: request, context: Golden.context)
+        }
+        #expect(try args(.originalAudio).contains(":(?P<meta_description>)"))
+        #expect(try args(.lossless, flac: true).contains(":(?P<meta_synopsis>)"))
+        #expect(try !args(.lossless).contains(":(?P<meta_description>)"))
+        #expect(try !args(.m4a).contains(":(?P<meta_description>)"))
+        // Asking for the description in the comment wins.
+        let described = try args(.originalAudio, description: true)
+        #expect(described.contains("description:(?s)(?P<meta_comment>.+)") && !described.contains(":(?P<meta_description>)"))
     }
 
     @Test func playlistTagsUsePlaylistTitleAndStripSuffixes() throws {

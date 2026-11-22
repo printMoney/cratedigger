@@ -1,0 +1,144 @@
+import Foundation
+
+/// Asks yt-dlp what a link contains before downloading (SPEC §11 "Probe"):
+/// single items with `-J --no-playlist` and the preset's own format selection
+/// (so the badge is exact), collections with `--flat-playlist -J`. Results are
+/// cached for 10 minutes.
+public actor ProbeService {
+    public let tools: ToolPaths
+    let lifetime: TimeInterval
+    let now: @Sendable () -> Date
+    private var cache: [String: (date: Date, result: ProbeResult)] = [:]
+
+    public init(tools: ToolPaths, cacheLifetime: TimeInterval = 600, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.tools = tools
+        self.lifetime = cacheLifetime
+        self.now = now
+    }
+
+    /// The probe's argument list (without the executable).
+    public static func arguments(for url: URL, kind: LinkKind, selection: [String], tools: ToolPaths) -> [String] {
+        var args = ["--js-runtimes", "deno:\(tools.deno)", "--ffmpeg-location", tools.ffmpeg, "--color", "never"]
+        var target = url.absoluteString
+        switch kind {
+        case .single:
+            args += ["-J", "--no-playlist"] + selection
+        case .unknown:
+            args += ["-J", "--flat-playlist"] + selection
+        case .search:
+            args += ["-J", "--flat-playlist"]
+            target = ArgumentBuilder.searchTarget(for: url, count: ArgumentBuilder.searchResultCount) ?? target
+        case .playlist, .album, .channel, .artistReleases:
+            args += ["-J", "--flat-playlist"]
+        }
+        return args + ["--", target]
+    }
+
+    public func probe(_ url: URL, kind: LinkKind, selection: [String] = []) async throws -> ProbeResult {
+        let args = Self.arguments(for: url, kind: kind, selection: selection, tools: tools)
+        let key = args.joined(separator: "\u{1F}")
+        if let hit = cache[key], now().timeIntervalSince(hit.date) < lifetime { return hit.result }
+        // Big channels take about a minute to list (5,686 videos: 55 s).
+        let timeout: Duration = kind == .single ? .seconds(180) : .seconds(900)
+        let result = try await ProcessRunner.run(URL(filePath: tools.ytDlp), arguments: args,
+                                                 environment: JobRunner.environment(for: tools), timeout: timeout)
+        guard result.succeeded else {
+            throw ProbeError.failed(ErrorInterpreter.diagnose(lines: LineProtocolParser.lines(in: result.errorOutput)))
+        }
+        let parsed = try ProbeParser.parse(Data(result.output.utf8))
+        cache[key] = (now(), parsed)
+        return parsed
+    }
+
+    public func clearCache() {
+        cache.removeAll()
+    }
+
+    /// Streams a large collection's entries as they are found ("Scanning… 340 found").
+    public func scan(_ url: URL, onFound: @escaping @Sendable (Int) -> Void) async throws -> [ProbeEntry] {
+        let args = ["--flat-playlist", "--lazy-playlist", "--print", "%(.{id,title,duration,url})j",
+                    "--js-runtimes", "deno:\(tools.deno)", "--color", "never", "--", url.absoluteString]
+        return try await Self.streamEntries(args, tools: tools, onFound: onFound)
+    }
+
+    static func streamEntries(_ args: [String], tools: ToolPaths, onFound: @escaping @Sendable (Int) -> Void) async throws -> [ProbeEntry] {
+        let collector = EntryCollector()
+        let exit = try await JobRunner.run(executable: URL(filePath: tools.ytDlp), arguments: args,
+                                           environment: JobRunner.environment(for: tools)) { line in
+            if let count = collector.accept(line) { onFound(count) }
+        }
+        let (entries, errors) = collector.result()
+        // --break-on-existing ends with a non-zero status by design; only fail when nothing useful came back.
+        if !exit.succeeded, entries.isEmpty, let diagnosis = ErrorInterpreter.diagnose(lines: errors) {
+            throw ProbeError.failed(diagnosis)
+        }
+        return entries
+    }
+
+    final class EntryCollector: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [ProbeEntry] = []
+        private var errors: [String] = []
+
+        /// Returns the new count when the line was an entry.
+        func accept(_ line: String) -> Int? {
+            if line.hasPrefix("{"), let data = line.data(using: .utf8),
+               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+               let id = json["id"] as? String {
+                let entry = ProbeEntry(id: id, title: json["title"] as? String, duration: (json["duration"] as? NSNumber)?.doubleValue,
+                                       url: (json["url"] as? String).flatMap(URL.init(string:)))
+                return lock.withLock {
+                    entries.append(entry)
+                    return entries.count
+                }
+            }
+            if line.hasPrefix("ERROR:") || line.hasPrefix("WARNING:") { lock.withLock { errors.append(line) } }
+            return nil
+        }
+
+        func result() -> ([ProbeEntry], [String]) { lock.withLock { (entries, errors) } }
+    }
+}
+
+/// Subscriptions (SPEC §8): find uploads newer than the archive cheaply. yt-dlp lists
+/// the channel newest-first and stops at the first archived item; the result is
+/// returned oldest-first, ready to number. Only valid after the initial sync completed.
+public enum SubscriptionCheck {
+    public static func arguments(for url: URL, archive: String, tools: ToolPaths) -> [String] {
+        ["--flat-playlist", "--lazy-playlist", "--download-archive", archive, "--break-on-existing",
+         "--print", "%(.{id,title,url,duration})j", "--js-runtimes", "deno:\(tools.deno)", "--color", "never",
+         "--", url.absoluteString]
+    }
+
+    public static func newItems(at url: URL, archive: String, tools: ToolPaths) async throws -> [ProbeEntry] {
+        let entries = try await ProbeService.streamEntries(arguments(for: url, archive: archive, tools: tools), tools: tools) { _ in }
+        return entries.reversed()
+    }
+}
+
+/// Turns a recognised link plus its probe into a download job (SPEC §5: the app decides folders).
+public enum JobPlanner {
+    public static func request(for classification: Classification, probe: ProbeResult?, format: OutputFormat,
+                               options: DownloadOptions = DownloadOptions(), paths: AppPaths) -> JobRequest {
+        var kind = classification.kind
+        var itemCount: Int?
+        var collectionName: String?
+        var lossless = false
+        switch probe {
+        case let .item(item)?:
+            if kind == .unknown { kind = .single }
+            lossless = item.isLossless
+        case let .collection(collection)?:
+            itemCount = collection.entryCount
+            collectionName = kind == .channel ? (collection.channel ?? collection.uploader ?? collection.title) : collection.title
+            // archive.org items, generic pages: a list of several things is a playlist.
+            if kind == .unknown { kind = collection.entryCount > 1 ? .playlist : .single }
+        case nil:
+            break
+        }
+        let base = format.mode == .music ? paths.musicFolder : paths.moviesFolder
+        let folder = FolderNaming.destination(base: base, kind: kind, collectionName: collectionName)
+        return JobRequest(url: classification.url, kind: kind, site: classification.site, format: format, options: options,
+                          destinationFolder: folder.path, itemCount: itemCount, sourceIsLossless: lossless)
+    }
+}
