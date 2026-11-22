@@ -90,7 +90,7 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - Evidence, real network: `CRATEDIGGER_HOME=build/fresh-home cdctl tools install` on an empty folder installed yt-dlp 2026.10.26 (54.2 MB), FFmpeg 9.1 (28.6 MB), FFprobe 9.1 (28.5 MB), Deno 2.9.8 (38.8 MB) in 16 s, all SHA-256 verified; `cdctl tools versions` → all four "ok". The installed yt-dlp + FFmpeg ran the golden M4A recipe offline: 720×720 cover, tags, no warnings.
 - Evidence, app (screenshots in `build/shots/`, not committed): Debug app with an empty `CRATEDIGGER_HOME` showed the onboarding with versions and sizes (150.1 MB); with `--demo-auto-install` it installed everything itself (in-progress and "All set." states captured); Settings ▸ Tools and the main window show all four versions with green checks; "Last checked" proves the launch-time update check.
 - Decisions: tools layout `tools/yt-dlp/yt-dlp_macos` (+ `_internal/`), `tools/ffmpeg`, `tools/ffprobe`, `tools/deno` (`ToolPaths.managed`); DEBUG launch flags `--demo-auto-install`, `--demo-open-settings`; screenshots are taken by running the app binary directly with `CRATEDIGGER_HOME` and capturing only our windows (`build/bin/winid` + `screencapture -l`).
-- **Resume here next session:** M3 Engine (JobRunner → DownloadEngine → ProbeService → `cdctl probe|download` → smoke scenarios).
+- **Resume here next session:** first the adversarial review of the M2 diff (`git diff 55229f0..415a264`, SPEC §0.5), then M3 Engine (JobRunner → DownloadEngine → ProbeService → `cdctl probe|download` → smoke scenarios).
 
 ### M3 Engine — proof: smoke scenarios 1–6 pass via `cdctl`
 - [ ] `JobRunner` (Process with argv, line reading, PATH, SIGINT pause, cancel cleanup)
