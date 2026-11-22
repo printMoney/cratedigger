@@ -65,13 +65,43 @@ public struct DownloadJob: Sendable, Equatable, Codable, Identifiable {
     public var resumeAt: Date?
     /// Entry IDs from the probe, to count what the archive already has.
     public var expectedEntryIDs: [String]?
+    /// Picture for the queue row (from the probe).
+    public var thumbnailURL: URL?
 
-    public init(id: UUID = UUID(), request: JobRequest, title: String, createdAt: Date = Date(), expectedEntryIDs: [String]? = nil) {
+    public init(id: UUID = UUID(), request: JobRequest, title: String, createdAt: Date = Date(),
+                expectedEntryIDs: [String]? = nil, thumbnailURL: URL? = nil) {
         self.id = id
         self.request = request
         self.title = title
         self.createdAt = createdAt
         self.expectedEntryIDs = expectedEntryIDs
+        self.thumbnailURL = thumbnailURL
+    }
+
+    /// Items that ended this run: downloaded, skipped or failed.
+    public var settledCount: Int { finished.count + skipped + failures.count }
+
+    /// What this job will actually download: the list minus what the archive has,
+    /// limited by the item picker and "stop after" (3 of a 243-video channel is 3).
+    public var targetCount: Int? {
+        guard var count = totalCount ?? request.itemCount else { return nil }
+        if let ids = request.options.filters.selectedIDs { count = min(count, ids.count) }
+        count -= alreadyInArchive
+        if let max = request.options.filters.maxDownloads, max > 0 { count = min(count, max) }
+        return Swift.max(count, settledCount, 1)
+    }
+
+    /// "n of N" for the item being worked on.
+    public var currentNumber: Int? {
+        guard let target = targetCount else { return nil }
+        return Swift.min(settledCount + 1, target)
+    }
+
+    /// 0…1 for the whole job: items done (or skipped/failed) plus the current file.
+    public var overallFraction: Double? {
+        if state == .done { return 1 }
+        guard let total = targetCount, total > 1 else { return fraction }
+        return Swift.min(1, (Double(settledCount) + (fraction ?? 0)) / Double(total))
     }
 }
 
@@ -130,8 +160,8 @@ public actor DownloadEngine {
     // MARK: - Queue
 
     @discardableResult
-    public func enqueue(_ request: JobRequest, title: String, expectedEntryIDs: [String]? = nil) -> UUID {
-        let job = DownloadJob(request: request, title: title, createdAt: now(), expectedEntryIDs: expectedEntryIDs)
+    public func enqueue(_ request: JobRequest, title: String, expectedEntryIDs: [String]? = nil, thumbnailURL: URL? = nil) -> UUID {
+        let job = DownloadJob(request: request, title: title, createdAt: now(), expectedEntryIDs: expectedEntryIDs, thumbnailURL: thumbnailURL)
         jobs[job.id] = job
         order.append(job.id)
         emit(job, force: true)

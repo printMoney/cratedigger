@@ -254,3 +254,31 @@ final class LineCollector: @unchecked Sendable {
     func append(_ line: String) { lock.withLock { stored.append(line) } }
     var lines: [String] { lock.withLock { stored } }
 }
+
+@Suite("DownloadJob progress")
+struct DownloadJobProgressTests {
+    @Test func countsWhatWillActuallyDownload() throws {
+        var request = JobRequest(url: URL(string: "https://www.youtube.com/@x/videos")!, kind: .channel, site: .youtube,
+                                 format: .m4a, destinationFolder: "/M", itemCount: 243)
+        request.options.filters.maxDownloads = 3
+        var job = DownloadJob(request: request, title: "X")
+        job.totalCount = 243
+        #expect(job.targetCount == 3 && job.currentNumber == 1)
+        job.finished = [FinishedItem(id: "a", title: "A", filepath: "/M/a.m4a", ext: "m4a", sourceAudioCodec: nil, badge: nil, isReencode: false, playable: nil)]
+        job.fraction = 0.5
+        #expect(job.currentNumber == 2)
+        #expect(abs((job.overallFraction ?? 0) - 0.5) < 0.0001)
+        // A re-run: 240 of 243 already in the archive leaves 3.
+        var rerun = DownloadJob(request: JobRequest(url: request.url, kind: .channel, site: .youtube, format: .m4a, destinationFolder: "/M", itemCount: 243), title: "X")
+        rerun.alreadyInArchive = 240
+        #expect(rerun.targetCount == 3)
+        // Hand-picked items.
+        var picked = rerun
+        picked.alreadyInArchive = 0
+        picked.request.options.filters.selectedIDs = ["a", "b"]
+        #expect(picked.targetCount == 2)
+        // A single video has no "n of N".
+        let single = DownloadJob(request: JobRequest(url: request.url, kind: .single, site: .youtube, format: .m4a, destinationFolder: "/M"), title: "S")
+        #expect(single.targetCount == nil && single.overallFraction == nil)
+    }
+}

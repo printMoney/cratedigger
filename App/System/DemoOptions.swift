@@ -1,16 +1,50 @@
+import CratediggerKit
 import Foundation
 
 /// DEBUG-only launch arguments that put the UI into a state for screenshots and
-/// checks without clicking (see docs/PLAN.md, "Screenshots"). Release builds ignore them.
+/// checks without clicking (docs/PLAN.md, "Screenshots"). Release builds ignore them.
+///   --demo-auto-install       start the first-run install right away
+///   --demo-open-settings      open the Settings window
+///   --demo-paste <text>       put text into the smart field (real detection and probe)
+///   --demo-download           press Download once the link is recognised
+///   --demo-max <n>            limit the download to n items
+///   --demo-mode music|video   choose the mode without remembering it
+///   --demo-tab library|…      open a sidebar section
 enum DemoOptions {
     #if DEBUG
-    private static let arguments = Set(CommandLine.arguments)
-    /// Starts the first-run install right away.
+    private static let arguments = CommandLine.arguments
     static var autoInstall: Bool { arguments.contains("--demo-auto-install") }
-    /// Opens the Settings window at launch.
     static var openSettings: Bool { arguments.contains("--demo-open-settings") }
+
+    static func value(after flag: String) -> String? {
+        guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }
+
+    static func applyLaunchState(to app: AppModel) {
+        if let tab = value(after: "--demo-tab").flatMap(SidebarItem.init(rawValue:)) { app.selection = tab }
+        guard let text = value(after: "--demo-paste") else { return }
+        if let max = value(after: "--demo-max").flatMap(Int.init) { app.field.options.filters.maxDownloads = max }
+        app.field.text = text
+        if let mode = value(after: "--demo-mode").flatMap(MediaMode.init(rawValue:)) {
+            Task {
+                for _ in 0..<300 where !app.field.hasDetection { try? await Task.sleep(for: .milliseconds(100)) }
+                app.field.overrideMode(mode)
+            }
+        }
+        guard arguments.contains("--demo-download") else { return }
+        Task {
+            for _ in 0..<600 where !app.field.canDownload {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            let options = app.field.options
+            app.field.download()
+            app.field.options = options
+        }
+    }
     #else
     static let autoInstall = false
     static let openSettings = false
+    static func applyLaunchState(to app: AppModel) {}
     #endif
 }

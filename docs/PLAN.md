@@ -106,20 +106,24 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - Engine finding (fixed, with tests): reading output with `FileHandle.bytes` let one quiet job stall every other job's reader (a 12-line test took 30 s) → own `readabilityHandler` reader per job.
 - SPEC's test channel `@discodelicdiscosviajantes6959` answers 404: the same channel ("Discodelic Discos Viajantes") is now `@discodelic_discos_viajantes`; smoke uses its channel ID URL (override: `SMOKE_CHANNEL_URL`).
 - Decisions: persistence = Codable JSON files (queue + history) instead of SwiftData: jobs are value types that cross actors anyway, no migration framework needed, easy to test; revisit only if the Library outgrows it. `cdctl` is the cover hook in smoke runs. Probe and download each list a channel (≈ 1 min for 5,000+ videos); reusing the probe's JSON with `--load-info-json` is a possible M6 speed-up.
-- **Resume here next session:** M4 Main window (Store first, then smart field → detection card → action cluster → queue → Library → Settings; screenshots).
+- **Resume here next session:** M4 part 2 (apply the M3 review, Settings tabs, Library actions, screenshots into `docs/screenshots/`).
 
 ### M4 Main window — proof: screenshots reviewed against §14
-- [ ] `NavigationSplitView`: Downloads (badge), Library, Subscriptions; window min 900×600, remembers frame
-- [ ] Smart field: glass capsule, ⌘V anywhere, drag & drop (URLs, text, `.webloc`), Return downloads, 300 ms debounce
-- [ ] Detection card (thumbnail, title, channel, kind chip, estimate, quality badge)
-- [ ] Action cluster in `GlassEffectContainer` (mode, preset, folder pill, Options, Download)
-- [ ] Options sheet (numbering, cover, tags, filters, item picker, subtitles, SponsorBlock, pace, extra args, Copy command)
-- [ ] Queue (Active / Queued / Finished today, row progress, hover actions, context menu, log viewer)
-- [ ] Library table (search, sort, Quick Look, reveal, re-download, remove / Trash with confirmation)
-- [ ] Duplicate detection (focus queued job; "Downloaded on … Download again?")
-- [ ] Settings scene: General, Music, Video, Network, Tools, Advanced
-- [ ] Screenshots: main window empty, channel detected, queue running, Settings
-- Evidence:
+- [x] Store: `JobStore` (queue + history in `jobs.json`, lossy per job, atomic; saved at most every 2 s and on quit) — jobs survived a relaunch (Library screenshot)
+- [x] `NavigationSplitView`: Downloads (badge = active jobs), Library, Subscriptions (placeholder until M8); window min 900×600
+- [x] Smart field: glass capsule (`glassEffect(.regular.interactive(), in: .capsule)`), Paste button, drag & drop (URLs, `.webloc`/`.url`), Return downloads, 300 ms debounce, real probe with the preset's own selection
+- [x] Detection card (regular material): thumbnail (square for music and collections), title (tab suffix stripped), channel, kind chip with count, duration, size estimate, quality badge
+- [x] Action cluster in `GlassEffectContainer`: Music/Video, preset, folder pill (NSOpenPanel), Options, Download (`.glassProminent`, Return)
+- [x] Options sheet: numbering, cover, tags, MP3/lossless variants, video resolution/subtitles/chapters, SponsorBlock, filters (dates, durations, title words, stop after), item picker (Select All/None/Newest N), pace, extra arguments with the `--exec` warning, Copy Command
+- [x] Queue: Active / Queued / Finished Today, thumbnail, status line ("Downloading 2 of 3 · 4.2 MB/s · 2 min left"), progress, status chip, hover pause/resume/retry/cancel/reveal, context menu (copy link/command, log, retry failed, open folder, remove), log sheet with Copy Log
+- [x] Duplicate detection (`DuplicateCheck`: focus the queued job; "Downloaded on … Download again?") and low-disk-space warning
+- [~] Library table: search, sort, open, reveal, copy link — Quick Look, re-download with another preset, remove/Trash in part 2
+- [ ] Settings scene: General, Music, Video, Network, Advanced (Tools done in M2) — part 2
+- [ ] Screenshots in `docs/screenshots/` (empty, channel detected, queue running, Settings) — part 2, after the review fixes
+- Evidence (part 1, 2026-11-23): `scripts/test.sh` → `TESTS OK (183 tests)`; `scripts/build.sh` → 0 warnings. Debug app with a test home (`build/shots/m4-*.png`): empty window; channel detected (243 tracks, about 4.19 GB, M4A); real 3-track download from the window (badge 1, "3 of 243 · Processing cover…", then "3 files downloaded"; files 241–243 on disk); Library after relaunch.
+- Fixed while looking at screenshots: cluster controls truncated ("D…", "Optio…", Download "…"), empty state shown under the card, "- Videos" titles, channel avatars cropped to 16:9, folder pill collapsing to an icon, "3 of 243" progress for a 3-item job (`targetCount`: list minus archive, picker, stop-after).
+- Mode note: a plain YouTube channel has no music signal in SPEC §6's rules, so it starts as Video; switching once is remembered per site.
+- DEBUG flags for screenshots: `--demo-paste`, `--demo-download`, `--demo-max`, `--demo-mode`, `--demo-tab` (plus M2's).
 
 ### M5 System — proof: screenshots + manual checklist
 - [ ] `MenuBarExtra` (window style, ~360 pt): clipboard card via pasteboard detection, active jobs, bottom row
