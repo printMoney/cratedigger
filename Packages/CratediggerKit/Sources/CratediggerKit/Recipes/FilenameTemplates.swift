@@ -70,7 +70,9 @@ public enum FilenameTemplates {
         if options.datePrefix, numbering != .uploadDate { prefix += datePrefix }
         let name: String
         if numbering == .none && !kind.isCollection {
-            name = "%(artist,uploader)s - " + title
+            // SPEC §7 writes "%(artist,uploader)s - ", which names files "NA - Title" when a
+            // site has neither field (verified); the replacement form drops the prefix instead.
+            name = "%(artist,uploader&{} - |)s" + title
         } else {
             name = artistPrefix + title
         }

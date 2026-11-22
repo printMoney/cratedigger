@@ -1,0 +1,41 @@
+# stderr samples for ErrorInterpreter (SPEC §13), one per line: <kind> <origin> <line>
+# origin "real": captured from yt-dlp 2026.10.26 on this Mac (paths anonymised).
+# origin "source": wording taken from yt-dlp 2026.10.26's source plus the reason text YouTube sends.
+# Add lines collected during smoke runs (M3) with origin "smoke".
+botCheck source ERROR: [youtube] BHcfpV8vUZU: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+botCheck source ERROR: [youtube] BHcfpV8vUZU: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication.
+botCheck source ERROR: [youtube] BHcfpV8vUZU: Video unavailable. YouTube is requiring a captcha challenge before playback
+rateLimited source ERROR: [youtube] BHcfpV8vUZU: Unable to download API page: HTTP Error 429: Too Many Requests (caused by <HTTPError 429: Too Many Requests>)
+rateLimited source ERROR: [youtube] BHcfpV8vUZU: Video unavailable. This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour. It is recommended to use `-t sleep` to add a delay between video requests to avoid exceeding the rate limit.
+jsRuntimeMissing source WARNING: [youtube] No supported JavaScript runtime could be found. Only deno is enabled by default; to use another runtime add  --js-runtimes RUNTIME[:PATH]  to your command/config. YouTube extraction without a JS runtime has been deprecated, and some formats may be missing. See  https://github.com/yt-dlp/yt-dlp/wiki/EJS  for details on installing one
+jsRuntimeMissing source WARNING: [youtube] BHcfpV8vUZU: Signature solving failed: Some formats may be missing. Ensure you have a supported JavaScript runtime and challenge solver script distribution installed. Review any warnings presented before this message. For more details, refer to  https://github.com/yt-dlp/yt-dlp/wiki/EJS
+jsRuntimeMissing source WARNING: [youtube] BHcfpV8vUZU: n challenge solving failed: Some formats may be missing. Ensure you have a supported JavaScript runtime and challenge solver script distribution installed.
+outdated source ERROR: unable to download video data: HTTP Error 403: Forbidden
+outdated source ERROR: [youtube] BHcfpV8vUZU: Unable to extract yt initial data; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U
+outdated source WARNING: [youtube] YouTube said: ERROR - Precondition check failed.
+formatUnavailable real ERROR: [generic] sample: Requested format is not available. Use --list-formats for a list of available formats
+formatUnavailable source ERROR: [youtube] jHz9qwFClh4: Requested format is not available. Use --list-formats for a list of available formats
+unavailable source ERROR: [youtube] BHcfpV8vUZU: Private video. Sign in if you've been granted access to this video. Use --cookies-from-browser or --cookies for the authentication.
+unavailable source ERROR: [youtube] BHcfpV8vUZU: Video unavailable
+unavailable source ERROR: [youtube] BHcfpV8vUZU: Video unavailable. This video has been removed by the uploader
+unavailable source ERROR: [youtube] BHcfpV8vUZU: Video unavailable. This video is no longer available because the YouTube account associated with this video has been terminated.
+membersOnly source ERROR: [youtube] BHcfpV8vUZU: Join this channel to get access to members-only content like this video, and other exclusive perks.
+membersOnly source ERROR: [youtube] BHcfpV8vUZU: This video is available to this channel's members on level: Tier 1 (or any higher level). Join this channel to get access to members-only content and other exclusive perks.
+ageRestricted source ERROR: [youtube] BHcfpV8vUZU: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.
+ageRestricted source ERROR: [youtube] BHcfpV8vUZU: This video is age-restricted and only available on YouTube.
+notYetReleased source ERROR: [youtube] BHcfpV8vUZU: Premieres in 2 hours
+notYetReleased source ERROR: [youtube] BHcfpV8vUZU: This live event will begin in 3 days.
+toolMissing real ERROR: Postprocessing: ffprobe and ffmpeg not found. Please install or provide the path using --ffmpeg-location
+toolMissing real WARNING: ffmpeg-location /nonexistent/ffmpeg does not exist! Continuing without ffmpeg
+toolMissing source ERROR: Postprocessing: ffmpeg not found. Please install or provide the path using --ffmpeg-location
+toolMissing source ERROR: Postprocessing: [Errno 13] Permission denied: '/Users/me/Library/Application Support/Cratedigger/tools/ffmpeg'
+diskFull source ERROR: unable to write data: [Errno 28] No space left on device
+diskFull source ERROR: Postprocessing: Conversion failed! [Errno 28] No space left on device
+permissionDenied real ERROR: Unable to create directory: [Errno 1] Operation not permitted: '/System/cratedigger-test'
+permissionDenied source ERROR: unable to open for writing: [Errno 13] Permission denied: '/Volumes/Music/Cratedigger/01 - Song.m4a.part'
+unsupportedURL real ERROR: Unsupported URL: file:///Users/me/Samples/page.html
+unsupportedURL source ERROR: Unsupported URL: https://example.com/not-a-video
+network source ERROR: [generic] Unable to download webpage: [Errno 8] nodename nor servname provided, or not known (caused by TransportError('[Errno 8] nodename nor servname provided, or not known'))
+network source ERROR: [youtube] BHcfpV8vUZU: Unable to download API page: The read operation timed out (caused by TransportError('The read operation timed out'))
+other source ERROR: [youtube:tab] @discodelicdiscosviajantes6959: This channel does not have a podcasts tab
+other source ERROR: [soundcloud] 123456: Unable to download JSON metadata: HTTP Error 404: Not Found

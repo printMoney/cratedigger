@@ -51,7 +51,7 @@ struct FilenameTemplateTests {
 
     @Test func singlePlaylistChannelTemplates() {
         #expect(FilenameTemplates.template(numbering: .none, digits: 2, kind: .single, options: options)
-            == "%(artist,uploader)s - %(title).150B.%(ext)s")
+            == "%(artist,uploader&{} - |)s%(title).150B.%(ext)s")
         #expect(FilenameTemplates.template(numbering: .playlistOrder, digits: 2, kind: .playlist, options: options)
             == "%(playlist_index)02d - %(artist&{} - |)s%(title).150B.%(ext)s")
         #expect(FilenameTemplates.template(numbering: .chronological, digits: 3, kind: .channel, options: options)

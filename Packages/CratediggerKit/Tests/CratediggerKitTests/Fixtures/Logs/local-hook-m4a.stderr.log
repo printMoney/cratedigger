@@ -1,0 +1,14 @@
+YTDLP_PP {"status": "started", "postprocessor": "MetadataParser"}
+YTDLP_PP {"status": "finished", "postprocessor": "MetadataParser"}
+YTDLP_PP {"status": "started", "postprocessor": "ThumbnailsConvertor"}
+YTDLP_PP {"status": "finished", "postprocessor": "ThumbnailsConvertor"}
+YTDLP_PP {"status": "started", "postprocessor": "Exec"}
+YTDLP_PP {"status": "finished", "postprocessor": "Exec"}
+YTDLP_PP {"status": "started", "postprocessor": "ExtractAudio"}
+YTDLP_PP {"status": "finished", "postprocessor": "ExtractAudio"}
+YTDLP_PP {"status": "started", "postprocessor": "Metadata"}
+YTDLP_PP {"status": "finished", "postprocessor": "Metadata"}
+YTDLP_PP {"status": "started", "postprocessor": "EmbedThumbnail"}
+YTDLP_PP {"status": "finished", "postprocessor": "EmbedThumbnail"}
+YTDLP_PP {"status": "started", "postprocessor": "MoveFiles"}
+YTDLP_PP {"status": "finished", "postprocessor": "MoveFiles"}

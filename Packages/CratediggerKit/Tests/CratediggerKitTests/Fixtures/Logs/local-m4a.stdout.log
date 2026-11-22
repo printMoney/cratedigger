@@ -1,0 +1,9 @@
+YTDLP_ITEM {"id": "sample", "title": "sample", "webpage_url": "file:///Users/me/Samples/sample.m4a"}
+YTDLP_PROGRESS {"status": "downloading", "downloaded_bytes": 1024, "total_bytes": 647785, "speed": 123283.98002181525, "eta": 5}
+YTDLP_PROGRESS {"status": "downloading", "downloaded_bytes": 130048, "total_bytes": 647785, "speed": 153033.46345393965, "eta": 3}
+YTDLP_PROGRESS {"status": "downloading", "downloaded_bytes": 261120, "total_bytes": 647785, "speed": 153026.41893865945, "eta": 2}
+YTDLP_PROGRESS {"status": "downloading", "downloaded_bytes": 414139, "total_bytes": 647785, "speed": 153279.84742617083, "eta": 1}
+YTDLP_PROGRESS {"status": "downloading", "downloaded_bytes": 567853, "total_bytes": 647785, "speed": 153342.36462013653, "eta": 0}
+YTDLP_PROGRESS {"status": "downloading", "downloaded_bytes": 647785, "total_bytes": 647785, "speed": 153350.71359761737, "eta": 0}
+YTDLP_PROGRESS {"status": "finished", "downloaded_bytes": 647785, "total_bytes": 647785, "speed": 153260.69968597716}
+YTDLP_DONE {"id": "sample", "title": "sample", "filepath": "/Users/me/Music/Cratedigger/NA - sample.m4a", "ext": "m4a", "vcodec": "none", "format_id": "mp4a-latm"}

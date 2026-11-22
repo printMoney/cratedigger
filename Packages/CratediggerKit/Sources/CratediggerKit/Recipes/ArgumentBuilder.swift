@@ -255,6 +255,20 @@ public enum ArgumentBuilder {
         return args
     }
 
+    /// "Requested format is not available": the arguments for one relaxed retry (SPEC §13).
+    /// Appends "/b" to the `-f` selector, or "/ba*/b*" (anything with audio, then anything)
+    /// when it already falls back to "b". Nil when there is nothing (more) to relax,
+    /// e.g. the MP4 preset sorts with `-S` and has no `-f`.
+    public static func relaxingFormat(_ arguments: [String]) -> [String]? {
+        let end = arguments.firstIndex(of: "--") ?? arguments.endIndex
+        guard let flag = arguments[..<end].firstIndex(of: "-f"), flag + 1 < end else { return nil }
+        let selector = arguments[flag + 1]
+        guard !selector.hasSuffix("/b*") else { return nil }
+        var relaxed = arguments
+        relaxed[flag + 1] = selector == "b" || selector.hasSuffix("/b") ? selector + "/ba*/b*" : selector + "/b"
+        return relaxed
+    }
+
     /// "Copy command": the exact line, shell-quoted, with absolute tool paths.
     public static func commandLine(arguments: [String], tools: ToolPaths) -> String {
         ShellQuote.commandLine([tools.ytDlp] + arguments)

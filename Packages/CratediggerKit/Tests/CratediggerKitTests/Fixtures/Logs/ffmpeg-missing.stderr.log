@@ -1,0 +1,3 @@
+WARNING: ffmpeg-location /nonexistent/ffmpeg does not exist! Continuing without ffmpeg
+YTDLP_PP {"status": "started", "postprocessor": "ExtractAudio"}
+ERROR: Postprocessing: ffprobe and ffmpeg not found. Please install or provide the path using --ffmpeg-location

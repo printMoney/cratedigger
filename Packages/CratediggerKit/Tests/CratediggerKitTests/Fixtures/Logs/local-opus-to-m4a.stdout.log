@@ -1,0 +1,4 @@
+YTDLP_ITEM {"id": "opus-only", "title": "opus-only", "webpage_url": "file:///Users/me/Samples/opus-only.webm"}
+YTDLP_PROGRESS {"status": "downloading", "downloaded_bytes": 1024, "total_bytes": 562210}
+YTDLP_PROGRESS {"status": "finished", "downloaded_bytes": 562210, "total_bytes": 562210, "speed": 405377282.42049164}
+YTDLP_DONE {"id": "opus-only", "title": "opus-only", "filepath": "/Users/me/Music/Cratedigger/NA - opus-only.m4a", "ext": "m4a", "format_id": "webm"}

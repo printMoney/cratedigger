@@ -44,16 +44,26 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - [x] `URLNormalizer` (scheme, tracking params, `/videos` default tab)
 - [x] `URLClassifier` → `LinkKind` + site; table test with 70 URLs; music/video mode rules (`ModeRules`)
 - [x] `Preset`, `DownloadOptions` (tolerant JSON decoding), `FilenameTemplates` (digit count N), `FolderNaming`, `MatchFilters`
-- [ ] Template live-preview renderer (`%(…)s` mini engine for the Settings preview)
-- [x] `ArgumentBuilder` (pure): Appendix B exact; invariants for every preset × kind (42 combos); 16 behaviour tests
-- [ ] Golden files per preset × kind (exact arrays, record mode) — only Appendix B is exact so far
+- [x] `TemplatePreview`: yt-dlp template mini engine for the live filename preview (fields, `a,b`, `a+1-b`, `>%Y`, `&…|…`, width/precision/signs, `.NB`, sanitising) — expected strings produced by yt-dlp 2026.10.26 itself; also applies the tidy/artist-split rules to raw probed titles
+- [x] `ArgumentBuilder` (pure): Appendix B exact; invariants for every preset × kind (42 combos); 16 behaviour tests; `relaxingFormat` for the "format not available" retry
+- [x] Golden files `Tests/…/Fixtures/Golden/<preset>.json` (6 presets × 7 kinds, exact arrays, reviewed by hand) + spot-check test; re-record with `CRATEDIGGER_RECORD=1 scripts/test.sh --filter Golden`
 - [x] `ShellQuote` (Copy command, shell-style split of extra args)
-- [ ] `LineProtocolParser` (ITEM / PROGRESS / PP / DONE, missing keys) + quality verdict from `YTDLP_DONE`
-- [ ] `ErrorInterpreter` (every §13 row tested with real sample lines)
-- [ ] `CoverProcessor` + `CoverCLI` (pillarbox, letterbox, both, blurred background, full-bleed, square, tiny, 4:3 hqdefault); always exit 0 (`CoverCLI` is a stub that exits 0)
-- Evidence so far (2026-11-22): `scripts/test.sh` → `TESTS OK (68 tests)` in 11 suites; `scripts/build.sh` → `BUILD OK (Release)`, 0 warnings.
-- **Resume here next session:** LineProtocolParser → ErrorInterpreter → CoverProcessor/CoverCLI → preview renderer → golden files → reach ≥ 120 tests → commit "feat: kit core (M1)".
-- Decisions made in M1: artist-release jobs (Releases/Playlists tabs, Bandcamp discography) put each album in a sub-folder via `%(playlist_title)s/` in `-o` (the only folder part allowed); non-YouTube channels use `%(channel,uploader)s` for album tags (SoundCloud has no `channel`); folder names replace `/ : $ \` with look-alikes (yt-dlp expands `$VARS` in paths); the AV1 `-S` sort may prefer VP9 when a video has no AV1 — must be checked with a real run in M3 before relying on it.
+- [x] `LineProtocolParser` (ITEM / PROGRESS / PP / DONE, missing keys, floats/strings/null/NaN, malformed → log) + `QualityVerdict` badge from `YTDLP_DONE` (no re-encode / converted / no further loss) + `JobLog` (last 500 lines)
+- [x] `ErrorInterpreter`: every §13 row has samples (`Fixtures/stderr-samples.txt`, 37 lines: real captures + wording from yt-dlp's source); priority order (root causes before symptoms; warnings count for JS runtime, tools, bot check, rate limit, outdated)
+- [x] `CoverProcessor` + `CoverCLI` (app `--cover` and `cdctl cover`/`--cover`): generated fixtures pillarbox, letterbox, both, blurred background, full-bleed, square, tiny 120×90, 4:3 hqdefault (+ wide hqdefault, plain cover with logo); always exits 0
+- Evidence (2026-11-22): `scripts/test.sh` → `TESTS OK (121 tests)` in 19 suites; `scripts/build.sh` → `BUILD OK (Release)`, app and cdctl 0 errors / 0 warnings.
+- Evidence, real runs without network (yt-dlp 2026.10.26, local files via `--enable-file-urls`): (1) the full golden M4A single recipe with `cdctl` (path with a space) as cover hook turned a 1280×720 pillarboxed thumbnail into an embedded 720×720 `attached_pic`; tags title "Noche de Luna (1974)", artist "Grupo Raro", date 1974, comment = source URL; file "Grupo Raro - Noche de Luna (1974).m4a"; badge "No re-encode · AAC 128 kbps" (output saved in `Fixtures/Logs/local-hook-m4a.*`). (2) The Release app `Cratedigger --cover --mode auto` squared a pillarboxed JPG, left a 16:9 test pattern alone, logged a missing file and exited 0 (0.5 s).
+- Decisions made in M1:
+  - Artist-release jobs (Releases/Playlists tabs, Bandcamp discography) put each album in a sub-folder via `%(playlist_title)s/` in `-o` (the only folder part allowed); non-YouTube channels use `%(channel,uploader)s` for album tags (SoundCloud has no `channel`); folder names replace `/ : $ \` with look-alikes (yt-dlp expands `$VARS` in `-P` paths).
+  - Single-file template is `%(artist,uploader&{} - |)s%(title).150B.%(ext)s` instead of SPEC's `%(artist,uploader)s - …`: same result when an artist or uploader exists, but no "NA - Title" when a site has neither (verified with yt-dlp).
+  - With `--print`, yt-dlp sends ITEM/PROGRESS/DONE to stdout and PP/warnings/errors to stderr (verified): the parser reads both pipes alike.
+  - Archive skips print nothing in quiet mode (verified) → M3 must count "skipped (in archive)" as probe entries minus items seen.
+  - Error table additions (ground truth): "This content isn't available, try again later" and "rate-limited by YouTube" → rate limit; "captcha challenge" → bot check; offline/DNS/timeout → new "No connection" row; tool paths with "Permission denied" → tools, not folder.
+  - Relaxed retry appends `/b`, or `/ba*/b*` when the selector already ends in `/b` (all our selectors do).
+  - Cover safety: square images are never trimmed; a trim that would lose more than half of the short side is ignored (plain covers with a small logo); bars must be flat (±12) and within 24 of the edge colour, so smooth blurred backgrounds aren't trimmed; the centred-square search also runs on the untrimmed picture and snaps to the strongest edge columns; EXIF-rotated images are left alone.
+  - `cdctl` accepts `--cover` so it can stand in for the app as yt-dlp's cover hook in smoke runs.
+  - The AV1 `-S` sort may prefer VP9 when a video has no AV1 — check with a real run in M3 before relying on it.
+- **Resume here next session:** M2 Tools (ToolManifest/ToolManager, then onboarding UI).
 
 ### M2 Tools — proof: fresh tools folder → all three installed; versions print from the app and `cdctl`
 - [ ] `ToolManifest` + `ToolManager` (install, SHA-256 verify, update check once a day, stable/nightly, Homebrew option)
@@ -128,11 +138,11 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 |---|---|---|---|
 | [ ] 1 | Tool manager and onboarding | M2 | |
 | [ ] 2 | Smart field, multi-link, classifier, probe, detection card | M1, M3, M4 | |
-| [ ] 3 | Presets + `ArgumentBuilder` with golden tests | M1 | |
+| [~] 3 | Presets + `ArgumentBuilder` with golden tests | M1 | Kit done: Appendix B exact + golden files for 6 presets × 7 kinds (M1). Preset picker UI in M4. |
 | [ ] 4 | Queue engine, line protocol, pause/resume/cancel, parallel, logs, Copy command | M3, M4 | |
 | [ ] 5 | Channel archive: chronological numbering, archive file, filters, item picker | M1, M3, M4 | |
-| [ ] 6 | Cover hook and tag rules | M1, M3 | |
-| [ ] 7 | Error interpreter | M1, M3 | |
+| [~] 6 | Cover hook and tag rules | M1, M3 | M1: CoverProcessor fixtures + offline end-to-end run (720×720 `attached_pic`, tags). Real YouTube smoke in M3. |
+| [~] 7 | Error interpreter | M1, M3 | M1: every §13 row tested (37 sample lines). Add smoke-run lines in M3. |
 | [ ] 8 | Menu bar extra, clipboard card, global hotkey | M5 | |
 | [ ] 9 | Library, Settings, notifications, Dock badge, keep-awake | M4, M5 | |
 | [ ] 10 | README + screenshots, LICENSE, CHANGELOG, CLAUDE.md; GitHub repo (after asking) | M7 | |
@@ -145,7 +155,7 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 | Date filters in `--match-filters` applied after full extraction | |
 | `--flat-playlist --lazy-playlist --break-on-existing` stops at the first archived item | |
 | yt-dlp one-file vs zip start-up time | |
-| ALAC regression (`--audio-format alac` alone gives AAC) | |
+| ALAC regression (`--audio-format alac` alone gives AAC) | Confirmed 2026-11-22 on yt-dlp 2026.10.26 with a local Opus file: alone → `aac`; with `--postprocessor-args "ExtractAudio+ffmpeg_o:-c:a alac"` → `alac`. Re-check with ffprobe in smoke runs. |
 | Premium cookies pick higher-bitrate streams | cannot verify without Premium |
 | Split chapters tags/cover (v1.1) | |
 
@@ -173,8 +183,8 @@ Packages/CratediggerKit/
     AppInfo.swift (name constant, bundle ID), Paths.swift (overridable base folders)
     Detect/   LinkExtractor, URLNormalizer, URLClassifier (LinkKind, Site), ModeRules
     Probe/    ProbeService, ProbeModels, QualityBadge
-    Recipes/  Preset, DownloadOptions, ArgumentBuilder, FilenameTemplates, MatchFilters, ShellQuote
-    Engine/   DownloadEngine, JobRunner, LineProtocolParser, ErrorInterpreter, Job (spec/state/snapshot), LogBuffer
+    Recipes/  Preset, DownloadOptions, ArgumentBuilder, FilenameTemplates, MatchFilters, ShellQuote, TemplatePreview
+    Engine/   DownloadEngine, JobRunner, LineProtocolParser, QualityVerdict, ErrorInterpreter, Job (spec/state/snapshot), JobLog
     Tools/    ToolManager, ToolManifest, ToolSources, FileDownloader, Checksums
     Cover/    CoverProcessor, CoverCLI
     Library/  Store, Models (JobRecord, HistoryEntry, Subscription), ArchiveFile
