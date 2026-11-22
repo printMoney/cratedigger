@@ -51,7 +51,20 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - [x] `LineProtocolParser` (ITEM / PROGRESS / PP / DONE, missing keys, floats/strings/null/NaN, malformed → log) + `QualityVerdict` badge from `YTDLP_DONE` (no re-encode / converted / no further loss) + `JobLog` (last 500 lines)
 - [x] `ErrorInterpreter`: every §13 row has samples (`Fixtures/stderr-samples.txt`, 37 lines: real captures + wording from yt-dlp's source); priority order (root causes before symptoms; warnings count for JS runtime, tools, bot check, rate limit, outdated)
 - [x] `CoverProcessor` + `CoverCLI` (app `--cover` and `cdctl cover`/`--cover`): generated fixtures pillarbox, letterbox, both, blurred background, full-bleed, square, tiny 120×90, 4:3 hqdefault (+ wide hqdefault, plain cover with logo); always exits 0
-- Evidence (2026-11-22): `scripts/test.sh` → `TESTS OK (121 tests)` in 19 suites; `scripts/build.sh` → `BUILD OK (Release)`, app and cdctl 0 errors / 0 warnings.
+- Evidence (2026-11-22): `scripts/test.sh` → `TESTS OK (135 tests)` in 19 suites (121 at the M1 commit, +14 regression tests from the review); `scripts/build.sh` → `BUILD OK (Release)`, app and cdctl 0 errors / 0 warnings.
+- Adversarial review of the M1 diff (subagent, SPEC §0.5): 12 findings, all checked against the code and yt-dlp 2026.10.26's source, all fixed with regression tests (`ReviewFixTests.swift`):
+  1. "This video" links with `&list=` (incl. Mixes) would download the whole list → single jobs get `--no-playlist`.
+  2. Quality badge used the source *video* codec for music made from muxed files → music jobs judge audio only; `ArgumentBuilder.effectiveFormat` exposes the M4A→ALAC switch.
+  3. Search jobs would page through endless results → `ytsearchN:<query>` (N = item count, default 20, max 100), form-encoded `+` decoded; golden search case is now a real search.
+  4. Trailing `_` (valid in IDs/handles) was stripped → only stripped as Markdown emphasis.
+  5. YouTube channels without a Videos tab ("Topic" channels) fail with the forced `/videos` (SPEC §6 rule) → new error row "No Videos tab" + `URLNormalizer.channelURLWithoutTab` for M3's retry (bare URL: yt-dlp switches Topic channels to their uploads playlist; `/videos` stays the default because the bare URL nests Videos/Shorts/Live and breaks numbering). `music.youtube.com/channel/UC…` → `www.youtube.com/channel/UC…/releases` (yt-dlp would otherwise take the uploads).
+  6. `soundcloud.com/<artist>` includes reposts in yt-dlp → normalised to `/<artist>/tracks`; archive.org items can be albums → kind `.unknown` until the probe decides (M3).
+  7. Job-level error choice: skipped items (private, premiere) no longer hide the real failure; weak warnings (rate limit, bot check) only explain symptoms, strong ones (JS runtime, tools, outdated) also explain unknown errors.
+  8. Words like "cover.jpg", "St.Vincent" became links → the word pass only accepts schemes, `www.` and known media sites (macOS's detector already handles real domains).
+  9. Custom template + subscription number gave "NA - …" → the literal number replaces the template's numbering fields (or prefixes it).
+  10. Curated playlists kept each track's own album → album = playlist title, album artist = playlist uploader (albums/releases keep the track's album first).
+  11. Filename preview could crash or allocate gigabytes on odd input → no trapping conversions, width/precision capped at 255.
+  12. Probe selector for MP4 didn't match the download → `ArgumentBuilder.selectionArguments` (same `-f`/`-S`/merge format as the download) for M3's probe.
 - Evidence, real runs without network (yt-dlp 2026.10.26, local files via `--enable-file-urls`): (1) the full golden M4A single recipe with `cdctl` (path with a space) as cover hook turned a 1280×720 pillarboxed thumbnail into an embedded 720×720 `attached_pic`; tags title "Noche de Luna (1974)", artist "Grupo Raro", date 1974, comment = source URL; file "Grupo Raro - Noche de Luna (1974).m4a"; badge "No re-encode · AAC 128 kbps" (output saved in `Fixtures/Logs/local-hook-m4a.*`). (2) The Release app `Cratedigger --cover --mode auto` squared a pillarboxed JPG, left a 16:9 test pattern alone, logged a missing file and exited 0 (0.5 s).
 - Decisions made in M1:
   - Artist-release jobs (Releases/Playlists tabs, Bandcamp discography) put each album in a sub-folder via `%(playlist_title)s/` in `-o` (the only folder part allowed); non-YouTube channels use `%(channel,uploader)s` for album tags (SoundCloud has no `channel`); folder names replace `/ : $ \` with look-alikes (yt-dlp expands `$VARS` in `-P` paths).
@@ -63,12 +76,13 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
   - Cover safety: square images are never trimmed; a trim that would lose more than half of the short side is ignored (plain covers with a small logo); bars must be flat (±12) and within 24 of the edge colour, so smooth blurred backgrounds aren't trimmed; the centred-square search also runs on the untrimmed picture and snaps to the strongest edge columns; EXIF-rotated images are left alone.
   - `cdctl` accepts `--cover` so it can stand in for the app as yt-dlp's cover hook in smoke runs.
   - The AV1 `-S` sort may prefer VP9 when a video has no AV1 — check with a real run in M3 before relying on it.
+- For M3 (from the review): probe with `selectionArguments`; badge with `effectiveFormat`; on "No Videos tab" retry once with `channelURLWithoutTab`; refine `.unknown` (archive.org, generic pages) from the probe's entry count; count archive skips as probe entries minus items seen.
 - **Resume here next session:** M2 Tools (ToolManifest/ToolManager, then onboarding UI).
 
 ### M2 Tools — proof: fresh tools folder → all three installed; versions print from the app and `cdctl`
 - [ ] `ToolManifest` + `ToolManager` (install, SHA-256 verify, update check once a day, stable/nightly, Homebrew option)
 - [ ] Recovery: ad-hoc `codesign`, clear quarantine, retry
-- [ ] Measure yt-dlp one-file vs zip start-up, keep the faster (verify)
+- [x] Measure yt-dlp one-file vs zip start-up, keep the faster (verify) → zip build, 24× faster start (see verify table)
 - [ ] `cdctl tools install|versions`
 - [ ] Onboarding UI (one button, real progress), Settings ▸ Tools
 - Evidence:
@@ -154,7 +168,7 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 | AV1 sort `-S vcodec:av01,…` unlocks 1440p/4K without re-encode | |
 | Date filters in `--match-filters` applied after full extraction | |
 | `--flat-playlist --lazy-playlist --break-on-existing` stops at the first archived item | |
-| yt-dlp one-file vs zip start-up time | |
+| yt-dlp one-file vs zip start-up time | 2026-11-22, yt-dlp 2026.10.26 on this Mac, `--version` × 5: one-file 5.05–5.21 s every launch (it unpacks itself each time), zip build 0.21–0.25 s (Homebrew: 0.52 s). → Install the zip build: unpacked `yt-dlp_macos` + `_internal/` (124 MB, includes `yt_dlp_ejs`). Both assets matched `SHA2-256SUMS`. |
 | ALAC regression (`--audio-format alac` alone gives AAC) | Confirmed 2026-11-22 on yt-dlp 2026.10.26 with a local Opus file: alone → `aac`; with `--postprocessor-args "ExtractAudio+ffmpeg_o:-c:a alac"` → `alac`. Re-check with ffprobe in smoke runs. |
 | Premium cookies pick higher-bitrate streams | cannot verify without Premium |
 | Split chapters tags/cover (v1.1) | |

@@ -23,7 +23,7 @@ struct GoldenArgumentTests {
         .album: Case(url: "https://music.youtube.com/playlist?list=OLAK5uy_nMr9h2VlS-2PULNP7Ze8ULYFBXR7BL1V0", site: .youtubeMusic, items: 9, folder: "Sonido Amazónico"),
         .channel: Case(url: "https://www.youtube.com/@discodelicdiscosviajantes6959/videos", site: .youtube, items: 214, folder: "Discos Viajantes"),
         .artistReleases: Case(url: "https://www.youtube.com/@discodelicdiscosviajantes6959/releases", site: .youtube, items: 5, folder: "Discos Viajantes"),
-        .search: Case(url: "https://www.youtube.com/watch?v=jHz9qwFClh4", site: .youtube, items: nil, folder: nil),
+        .search: Case(url: "https://www.youtube.com/results?search_query=grupo+raro+noche+de+luna", site: .youtube, items: nil, folder: nil),
         .unknown: Case(url: "https://example.com/media/session-42.html", site: .other, items: nil, folder: nil),
     ]
 
@@ -77,6 +77,9 @@ struct GoldenArgumentTests {
         #expect(value(after: "-o", in: m4a["channel"]!) == "%(n_entries+1-playlist_index)03d - %(artist&{} - |)s%(title).150B.%(ext)s")
         #expect(value(after: "-o", in: m4a["artistReleases"]!)?.hasPrefix("%(playlist_title)s/") == true)
         #expect(m4a["album"]!.contains("%(album,playlist_title)s:%(album)s"))
+        #expect(m4a["playlist"]!.contains("%(playlist_title)s:%(album)s"))
+        #expect(m4a["single"]!.contains("--no-playlist") && !m4a["playlist"]!.contains("--no-playlist"))
+        #expect(m4a["search"]!.last == "ytsearch20:grupo raro noche de luna")
         #expect(!m4a["single"]!.contains("--download-archive"))
         #expect(value(after: "--download-archive", in: m4a["channel"]!) == "/HOME/Music/Cratedigger/Discos Viajantes/.cratedigger-archive.txt")
         // Channel jobs of more than 50 items get Balanced pace.
@@ -93,6 +96,7 @@ struct GoldenArgumentTests {
         for format in OutputFormat.allCases {
             for (kind, args) in try golden(format) {
                 #expect(args.suffix(2).first == "--", "\(format) × \(kind) must end with -- URL")
+                #expect(args.last.map { $0.hasPrefix("https://") || $0.hasPrefix("ytsearch") } == true)
             }
         }
     }

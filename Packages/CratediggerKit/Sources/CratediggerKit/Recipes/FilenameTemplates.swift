@@ -41,6 +41,16 @@ public enum FilenameTemplates {
     public static let idSuffix = " [%(id)s]"
     public static let extensionPart = ".%(ext)s"
 
+    /// Subscription jobs download one video, where playlist numbers are "NA": put the
+    /// literal number in place of the custom template's numbering fields, or in front.
+    static func withLiteralNumber(_ template: String, _ literal: String) -> String {
+        let pattern = #"%\([^)]*(?:playlist_index|playlist_autonumber|autonumber)[^)]*\)[#0\-+ ]*\d*(?:\.\d+)?[diouxXs]"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return literal + " - " + template }
+        let range = NSRange(template.startIndex..., in: template)
+        guard regex.firstMatch(in: template, range: range) != nil else { return literal + " - " + template }
+        return regex.stringByReplacingMatches(in: template, range: range, withTemplate: NSRegularExpression.escapedTemplate(for: literal))
+    }
+
     /// Digits for numbers: from the probe's item count, minimum 2.
     public static func digits(forCount count: Int?) -> Int {
         max(2, String(max(count ?? 0, 1)).count)
@@ -53,7 +63,10 @@ public enum FilenameTemplates {
         options: DownloadOptions
     ) -> String {
         if let custom = options.customTemplate?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
-            let safe = custom.replacingOccurrences(of: "/", with: "⧸")
+            var safe = custom.replacingOccurrences(of: "/", with: "⧸")
+            if case .explicit(let number) = numbering {
+                safe = withLiteralNumber(safe, String(format: "%0\(digits)d", number))
+            }
             return safe.hasSuffix(extensionPart) ? safe : safe + extensionPart
         }
         var prefix = ""

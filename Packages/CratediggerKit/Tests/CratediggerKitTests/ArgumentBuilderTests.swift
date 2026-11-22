@@ -196,7 +196,7 @@ struct ArgumentBuilderTests {
     @Test func playlistTagsUsePlaylistTitleAndStripSuffixes() throws {
         let args = try ArgumentBuilder.arguments(for: Golden.request(.m4a, .playlist, items: 12), context: Golden.context)
         #expect(args.contains("%(playlist_index)d:%(track_number)s"))
-        #expect(args.contains("%(album,playlist_title)s:%(album)s"))
+        #expect(args.contains("%(playlist_title)s:%(album)s"))
         #expect(args.contains(" - Topic$"))
         #expect(!args.contains("%(channel)s:%(album)s"))
     }

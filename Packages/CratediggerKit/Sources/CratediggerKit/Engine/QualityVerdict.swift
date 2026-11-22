@@ -42,7 +42,10 @@ public enum QualityVerdict: Sendable, Equatable {
         let audio = meaningful(done.acodec)
 
         // v1 never re-encodes video: MP4 and MKV are remuxes of the source streams.
-        if let video {
+        // Music jobs judge the audio only, even when it came out of a muxed video file
+        // (sites without audio-only streams); the source vcodec is irrelevant there.
+        let audioOnly = format?.mode == .music || ext.map(audioExtensions.contains) == true
+        if let video, !audioOnly {
             return .noReencode(codec: AudioCodec.videoDisplayName(video), kbps: nil)
         }
         guard let ext else { return .unknown }
@@ -57,6 +60,8 @@ public enum QualityVerdict: Sendable, Equatable {
         }
         return .converted(from: source.displayName, to: AudioCodec.targetName(forExtension: ext))
     }
+
+    static let audioExtensions: Set<String> = ["m4a", "mp3", "opus", "ogg", "oga", "flac", "wav", "aiff", "aac", "m4b", "mka"]
 
     private static func meaningful(_ codec: String?) -> String? {
         guard let codec = codec?.trimmingCharacters(in: .whitespaces).lowercased(),

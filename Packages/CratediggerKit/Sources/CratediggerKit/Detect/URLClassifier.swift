@@ -189,7 +189,8 @@ public enum URLClassifier {
         case .mixcloud: return mixcloud(parts)
         case .vimeo: return vimeo(parts)
         case .archiveOrg:
-            return parts.result(segments.first == "details" && segments.count >= 2 ? .single : .unknown)
+            // An item is one file or a whole album (a playlist): the probe decides.
+            return parts.result(.unknown)
         case .twitch: return twitch(parts)
         case .x: return parts.result(segments.count >= 3 && segments[1] == "status" ? .single : .unknown)
         case .instagram:

@@ -33,7 +33,8 @@ public enum OutputFormat: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// The `-f` selector used both for the download and for the probe (exact badge).
+    /// The `-f` selector of the audio presets and of "Original" video. The MP4 preset has
+    /// no `-f` (it sorts with `-S`); the probe must use `ArgumentBuilder.selectionArguments`.
     public func formatSelector(options: DownloadOptions = DownloadOptions()) -> String {
         switch self {
         case .m4a: "ba[acodec^=mp4a]/ba[acodec^=mp3]/ba/b"

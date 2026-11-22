@@ -52,7 +52,8 @@ let urlTable: [URLCase] = [
     URLCase(input: "https://www.youtube.com/@ÑandúMúsica", site: .youtube, kind: .channel),
     URLCase(input: "https://www.youtube.com/@handle/releases", site: .youtube, kind: .artistReleases),
     URLCase(input: "https://www.youtube.com/@handle/playlists", site: .youtube, kind: .artistReleases),
-    URLCase(input: "https://music.youtube.com/channel/UCabcdefghijklmnopqrstuv", site: .youtubeMusic, kind: .artistReleases),
+    // Normalised to www.youtube.com/channel/UC…/releases (yt-dlp would otherwise take the uploads).
+    URLCase(input: "https://music.youtube.com/channel/UCabcdefghijklmnopqrstuv", site: .youtube, kind: .artistReleases),
     URLCase(input: "https://www.youtube.com/results?search_query=grupo+raro", site: .youtube, kind: .search),
     URLCase(input: "ytsearch20:grupo raro", site: .youtube, kind: .search),
     // SoundCloud
@@ -74,7 +75,7 @@ let urlTable: [URLCase] = [
     URLCase(input: "https://vimeo.com/123456789", site: .vimeo, kind: .single),
     URLCase(input: "https://player.vimeo.com/video/123456789", site: .vimeo, kind: .single),
     URLCase(input: "https://vimeo.com/channels/staffpicks", site: .vimeo, kind: .playlist),
-    URLCase(input: "https://archive.org/details/some-item", site: .archiveOrg, kind: .single),
+    URLCase(input: "https://archive.org/details/some-item", site: .archiveOrg, kind: .unknown),
     URLCase(input: "https://www.twitch.tv/videos/123456", site: .twitch, kind: .single),
     URLCase(input: "https://clips.twitch.tv/SomeClip", site: .twitch, kind: .single),
     URLCase(input: "https://x.com/user/status/123456", site: .x, kind: .single),

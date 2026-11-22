@@ -10,7 +10,10 @@ public enum URLNormalizer {
     static let universalTrackingParameters: Set<String> = ["fbclid", "gclid", "igshid", "igsh", "mc_cid", "mc_eid", "yclid"]
 
     static let youtubeChannelTabs: Set<String> = ["videos", "shorts", "streams", "releases", "playlists", "podcasts"]
-    static let trailingPunctuation: Set<Character> = [".", ",", ";", ":", "!", "?", "'", "\"", "”", "’", "»", "…", ">", "*", "_"]
+    static let trailingPunctuation: Set<Character> = [".", ",", ";", ":", "!", "?", "'", "\"", "”", "’", "»", "…", ">"]
+    /// Markdown emphasis (`*link*`, `_link_`): stripped at the end only when the text also
+    /// started with it, because `_` is a valid last character of YouTube IDs and handles.
+    static let emphasis: Set<Character> = ["*", "_"]
 
     public static func normalize(_ input: String) -> URL? {
         guard var text = cleanedCandidate(input) else { return nil }
@@ -37,6 +40,8 @@ public enum URLNormalizer {
             if site == .youtube || site == .youtubeMusic {
                 guard let canonical = canonicalYouTube(components) else { return nil }
                 components = canonical
+            } else if site == .soundcloud {
+                components = canonicalSoundCloud(components)
             }
             components.fragment = nil
             removeQueryItems(from: &components) { name in
@@ -56,11 +61,15 @@ public enum URLNormalizer {
     /// Trims whitespace, wrapping brackets/quotes and trailing punctuation.
     static func cleanedCandidate(_ input: String) -> String? {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A URL never starts with a quote or bracket: drop them (closing ones go below).
+        // A URL never starts with a quote, bracket or emphasis mark: drop them (closing ones go below).
         let leadingJunk: Set<Character> = ["\"", "'", "“", "‘", "«", "<", "(", "["]
-        while let first = text.first, leadingJunk.contains(first) { text.removeFirst() }
+        var emphasised = false
+        while let first = text.first, leadingJunk.contains(first) || emphasis.contains(first) {
+            if emphasis.contains(first) { emphasised = true }
+            text.removeFirst()
+        }
         while let last = text.last {
-            if trailingPunctuation.contains(last) {
+            if trailingPunctuation.contains(last) || (emphasised && emphasis.contains(last)) {
                 text.removeLast()
             } else if last == ")" && text.count(of: "(") < text.count(of: ")") {
                 text.removeLast()
@@ -145,6 +154,15 @@ public enum URLNormalizer {
         default:
             break
         }
+        // yt-dlp sends music.youtube.com artist pages to the channel's uploads ("YouTube Music
+        // is not directly supported"); the artist's albums are the channel's Releases tab.
+        if isMusic, ["channel", "browse"].contains(first.lowercased()), segments.count >= 2, segments[1].hasPrefix("UC") {
+            var result = URLComponents()
+            result.scheme = "https"
+            result.host = "www.youtube.com"
+            result.path = "/channel/\(segments[1])/releases"
+            return result
+        }
         if !isMusic, let channelBase = channelBaseLength(segments) {
             let base = segments.prefix(channelBase)
             let rest = Array(segments.dropFirst(channelBase))
@@ -156,6 +174,33 @@ public enum URLNormalizer {
             }
         }
         return components
+    }
+
+    /// soundcloud.com/<artist> means tracks *and reposts* to yt-dlp; an archive of the
+    /// artist wants only their own uploads, which is /<artist>/tracks.
+    static func canonicalSoundCloud(_ input: URLComponents) -> URLComponents {
+        var components = input
+        guard let host = components.host, ["soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"].contains(host) else {
+            return components
+        }
+        let segments = components.path.split(separator: "/").map(String.init)
+        guard segments.count == 1, !URLClassifier.soundcloudReserved.contains(segments[0].lowercased()) else { return components }
+        components.path = "/\(segments[0])/tracks"
+        return components
+    }
+
+    /// The channel without its tab (".../@name/videos" → ".../@name"). For this URL yt-dlp
+    /// downloads all uploads and, for "Topic" channels that have no Videos tab, switches to
+    /// the channel's uploads playlist. The retry after "This channel does not have a videos tab".
+    public static func channelURLWithoutTab(_ url: URL) -> URL? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let host = components.host?.lowercased(), host == "www.youtube.com" || host == "youtube.com" else { return nil }
+        let segments = components.path.split(separator: "/").map(String.init)
+        guard let base = channelBaseLength(segments), segments.count > base else { return nil }
+        components.path = "/" + segments.prefix(base).joined(separator: "/")
+        components.queryItems = nil
+        components.fragment = nil
+        return components.url
     }
 
     /// Number of path segments that identify a channel: ["@handle"] → 1,

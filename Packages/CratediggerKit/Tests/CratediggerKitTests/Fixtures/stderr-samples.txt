@@ -37,5 +37,8 @@ unsupportedURL real ERROR: Unsupported URL: file:///Users/me/Samples/page.html
 unsupportedURL source ERROR: Unsupported URL: https://example.com/not-a-video
 network source ERROR: [generic] Unable to download webpage: [Errno 8] nodename nor servname provided, or not known (caused by TransportError('[Errno 8] nodename nor servname provided, or not known'))
 network source ERROR: [youtube] BHcfpV8vUZU: Unable to download API page: The read operation timed out (caused by TransportError('The read operation timed out'))
-other source ERROR: [youtube:tab] @discodelicdiscosviajantes6959: This channel does not have a podcasts tab
+missingChannelTab source ERROR: [youtube:tab] @SomeArtist-Topic: This channel does not have a videos tab
+missingChannelTab source ERROR: [youtube:tab] @discodelicdiscosviajantes6959: This channel does not have a podcasts tab
+other source ERROR: Postprocessing: Conversion failed!
+other source ERROR: [youtube:tab] @discodelicdiscosviajantes6959: Unable to recognize tab page
 other source ERROR: [soundcloud] 123456: Unable to download JSON metadata: HTTP Error 404: Not Found

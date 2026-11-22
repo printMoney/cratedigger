@@ -15,6 +15,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
     case unavailable
     case network
     case unsupportedURL
+    case missingChannelTab
     case formatUnavailable
     case outdated
     case other
@@ -33,6 +34,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .unavailable: "Unavailable"
         case .network: "No connection"
         case .unsupportedURL: "Site not supported"
+        case .missingChannelTab: "No Videos tab"
         case .formatUnavailable: "Quality not offered"
         case .outdated: "yt-dlp needs an update"
         case .other: "Download failed"
@@ -54,6 +56,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .unavailable: "Unavailable: skipped."
         case .network: "Can't reach the site. Check your internet connection."
         case .unsupportedURL: "yt-dlp doesn't support this site."
+        case .missingChannelTab: "This channel has no Videos tab (common for automatic “Topic” channels)."
         case .formatUnavailable: "That quality isn't offered for this item."
         case .outdated: "yt-dlp is probably outdated."
         case .other: "The download failed."
@@ -74,6 +77,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .unavailable: .skip
         case .network: .retry
         case .unsupportedURL: .none
+        case .missingChannelTab: .downloadAllUploads
         case .formatUnavailable: .retryRelaxedFormat
         case .outdated: .updateYtDlp
         case .other: .copyLog
@@ -83,10 +87,14 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
     /// Counted as "skipped", not "failed", in playlist and channel jobs.
     public var countsAsSkipped: Bool { self == .unavailable || self == .notYetReleased }
 
-    /// Kinds also looked for in WARNING lines: they often explain a symptom
-    /// (missing format, 403, unknown error). yt-dlp prints e.g. "Signature solving
-    /// failed" and "YouTube said: ERROR - Precondition check failed" as warnings.
+    /// Kinds also looked for in WARNING lines: they often explain a symptom (missing
+    /// format, 403). yt-dlp prints e.g. "Signature solving failed" and "YouTube said:
+    /// ERROR - Precondition check failed" as warnings.
     var countsInWarnings: Bool { [.toolMissing, .jsRuntimeMissing, .botCheck, .rateLimited, .outdated].contains(self) }
+
+    /// Warnings strong enough to also explain an error the table doesn't know. A rate
+    /// limit on subtitles, say, is not: the real failure is then shown verbatim.
+    var isStrongWarning: Bool { [.toolMissing, .jsRuntimeMissing, .outdated].contains(self) }
 
     /// Kinds that are usually a consequence of something else.
     var isSymptom: Bool { [.formatUnavailable, .outdated, .other].contains(self) }
@@ -99,6 +107,7 @@ public enum ErrorAction: String, Sendable, Codable {
     case reinstallDeno
     case updateYtDlp
     case retryRelaxedFormat
+    case downloadAllUploads
     case skip
     case useMemberCookies
     case useBrowserCookies
@@ -117,6 +126,7 @@ public enum ErrorAction: String, Sendable, Codable {
         case .reinstallDeno: "Reinstall Deno"
         case .updateYtDlp: "Update yt-dlp"
         case .retryRelaxedFormat: "Retry with Best Available"
+        case .downloadAllUploads: "Download All Uploads"
         case .skip: nil
         case .useMemberCookies: "Use Browser Cookies…"
         case .useBrowserCookies: "Use Browser Cookies…"
@@ -136,6 +146,7 @@ public enum ErrorAction: String, Sendable, Codable {
         case .retryLaterGentleOrCookies: "Retry later with Gentle pace, or turn on browser cookies."
         case .pauseAndSwitchToGentle: "The job pauses for 30 minutes and continues at Gentle pace."
         case .retryRelaxedFormat: "Retries once with the best format the site offers."
+        case .downloadAllUploads: "Uses the channel's full uploads list instead, keeping the oldest-first numbering."
         case .useMemberCookies: "Needs cookies from an account with a membership."
         case .retryLater: "Subscriptions try again later automatically."
         default: nil
@@ -203,6 +214,7 @@ public enum ErrorInterpreter {
             #"Internet connection appears to be offline"#,
         ]),
         Rule(kind: .unsupportedURL, patterns: [#"Unsupported URL"#]),
+        Rule(kind: .missingChannelTab, patterns: [#"This channel does not have an? \w+ tab"#]),
         Rule(kind: .formatUnavailable, patterns: [#"Requested format is not available"#]),
         Rule(kind: .outdated, patterns: [#"HTTP Error 403"#, #"Unable to extract"#, #"Precondition check failed"#]),
     ]
@@ -222,34 +234,45 @@ public enum ErrorInterpreter {
     }
 
     /// Reads a failed job's output and picks the most useful explanation:
-    /// the highest-priority match among ERROR lines; if that is only a symptom,
-    /// a root cause found in a WARNING line wins; otherwise the last ERROR line verbatim.
+    /// 1. Errors that only mean "skipped" (private, premiere) step aside when another
+    ///    error explains the failure.
+    /// 2. The highest-priority known error wins; if it is only a symptom (missing format,
+    ///    403), a cause found in a WARNING line wins instead.
+    /// 3. An error the table doesn't know is shown verbatim, unless a strong warning
+    ///    (JS runtime, tools, outdated yt-dlp) explains it.
     public static func diagnose(lines: some Sequence<String>) -> Diagnosis? {
-        var bestError: (rank: Int, line: String, kind: ErrorKind)?
-        var lastError: String?
+        var errors: [(line: String, kind: ErrorKind?)] = []
         var bestWarning: (rank: Int, line: String, kind: ErrorKind)?
 
         for raw in lines {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            let level = LogLine(line).level
-            guard level != .info else { continue }
-            if level == .error { lastError = line }
-            guard let kind = kind(of: line), let rank = rank(of: kind) else { continue }
-            if level == .error {
-                if bestError == nil || rank <= bestError!.rank { bestError = (rank, line, kind) }
-            } else if kind.countsInWarnings {
+            switch LogLine(line).level {
+            case .error:
+                errors.append((line, kind(of: line)))
+            case .warning:
+                guard let kind = kind(of: line), kind.countsInWarnings, let rank = rank(of: kind) else { continue }
                 if bestWarning == nil || rank < bestWarning!.rank { bestWarning = (rank, line, kind) }
+            case .info:
+                continue
             }
         }
 
-        if let bestError, !bestError.kind.isSymptom {
+        let failures = errors.filter { !($0.kind?.countsAsSkipped ?? false) }
+        let pool = failures.isEmpty ? errors : failures
+        var bestError: (rank: Int, line: String, kind: ErrorKind)?
+        for error in pool {
+            guard let kind = error.kind, let rank = rank(of: kind) else { continue }
+            if bestError == nil || rank <= bestError!.rank { bestError = (rank, error.line, kind) }
+        }
+
+        if let bestError {
+            if bestError.kind.isSymptom, let bestWarning { return diagnosis(bestWarning.kind, line: bestWarning.line) }
             return diagnosis(bestError.kind, line: bestError.line)
         }
-        if let bestWarning, lastError != nil {
-            return diagnosis(bestWarning.kind, line: bestWarning.line)
+        if let unknown = pool.last {
+            if let bestWarning, bestWarning.kind.isStrongWarning { return diagnosis(bestWarning.kind, line: bestWarning.line) }
+            return diagnosis(.other, line: unknown.line)
         }
-        if let bestError { return diagnosis(bestError.kind, line: bestError.line) }
-        if let lastError { return diagnosis(.other, line: lastError) }
         if let bestWarning { return diagnosis(bestWarning.kind, line: bestWarning.line) }
         return nil
     }

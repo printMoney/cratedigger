@@ -259,9 +259,9 @@
     "--parse-metadata",
     "%(playlist_index)d:%(track_number)s",
     "--parse-metadata",
-    "%(album,playlist_title)s:%(album)s",
+    "%(playlist_title)s:%(album)s",
     "--parse-metadata",
-    "%(album_artist,playlist_uploader,uploader)s:%(album_artist)s",
+    "%(playlist_uploader,uploader)s:%(album_artist)s",
     "--replace-in-metadata",
     "album",
     " - (?:Videos|Shorts|Live|Releases|Playlists)$",
@@ -324,7 +324,7 @@
     "--parse-metadata",
     "%(release_year)s:(?P<meta_date>\\d{4})",
     "--",
-    "https://www.youtube.com/watch?v=jHz9qwFClh4"
+    "ytsearch20:grupo raro noche de luna"
   ],
   "single" : [
     "--newline",
@@ -351,6 +351,7 @@
     "/HOME/Music/Cratedigger",
     "-o",
     "%(artist,uploader&{} - |)s%(title).150B.%(ext)s",
+    "--no-playlist",
     "-f",
     "ba[acodec^=mp4a]/ba[acodec^=mp3]/ba/b",
     "-x",

@@ -201,7 +201,7 @@
     "-N",
     "4",
     "--",
-    "https://www.youtube.com/watch?v=jHz9qwFClh4"
+    "ytsearch20:grupo raro noche de luna"
   ],
   "single" : [
     "--newline",
@@ -228,6 +228,7 @@
     "/HOME/Movies/Cratedigger",
     "-o",
     "%(artist,uploader&{} - |)s%(title).150B.%(ext)s",
+    "--no-playlist",
     "-f",
     "bv*+ba/b",
     "--merge-output-format",

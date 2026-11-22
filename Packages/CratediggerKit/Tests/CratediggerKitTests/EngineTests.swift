@@ -238,10 +238,10 @@ struct ErrorInterpreterTests {
     }
 
     @Test func unknownErrorIsShownVerbatim() throws {
-        let lines = ["[info] something", "ERROR: [youtube:tab] @x: first problem", "ERROR: [youtube:tab] @x: This channel does not have a podcasts tab"]
+        let lines = ["[info] something", "ERROR: [youtube:tab] @x: first problem", "ERROR: [youtube:tab] @x: Unable to recognize tab page"]
         let diagnosis = try #require(ErrorInterpreter.diagnose(lines: lines))
         #expect(diagnosis.kind == .other)
-        #expect(diagnosis.message == "[youtube:tab] @x: This channel does not have a podcasts tab")
+        #expect(diagnosis.message == "[youtube:tab] @x: Unable to recognize tab page")
         #expect(diagnosis.itemID == "@x")
         #expect(diagnosis.action == .copyLog)
     }

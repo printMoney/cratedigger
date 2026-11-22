@@ -31,6 +31,9 @@ public enum TemplateValue: Sendable, Hashable {
 /// and yt-dlp's filename sanitising. Checked against yt-dlp 2026.10.26 output.
 public enum TemplatePreview {
     public static let placeholder = "NA"
+    /// Widths and precisions above this are ignored: file names can't be longer anyway,
+    /// and the preview runs on every keystroke.
+    static let maximumWidth = 255
 
     public static func render(_ template: String, fields: [String: TemplateValue]) -> String {
         var output = ""
@@ -81,12 +84,12 @@ public enum TemplatePreview {
         while let c = peek(), "#0-+ ".contains(c) { spec.flags.append(c); index = template.index(after: index) }
         var digits = ""
         while let c = peek(), c.isASCII, c.isNumber { digits.append(c); index = template.index(after: index) }
-        spec.width = Int(digits)
+        spec.width = Int(digits).map { min($0, maximumWidth) } ?? (digits.isEmpty ? nil : maximumWidth)
         if peek() == "." {
             index = template.index(after: index)
             var precision = ""
             while let c = peek(), c.isASCII, c.isNumber { precision.append(c); index = template.index(after: index) }
-            spec.precision = Int(precision) ?? 0
+            spec.precision = Int(precision).map { min($0, maximumWidth) } ?? (precision.isEmpty ? 0 : maximumWidth)
         }
         if let c = peek(), "hlL".contains(c), template.index(after: index) < template.endIndex,
            conversions.contains(template[template.index(after: index)]) {
@@ -156,8 +159,8 @@ public enum TemplatePreview {
         var format = format
         // yt-dlp pads %(playlist_index)s to the playlist's digit count.
         if format.conversion == "s", key.field == "playlist_index", case .int = value,
-           let count = fields["n_entries"]?.number {
-            format = FormatSpec(flags: "0", width: String(Int(count)).count, precision: nil, conversion: "d")
+           let count = fields["n_entries"]?.number, count.isFinite, count >= 1 {
+            format = FormatSpec(flags: "0", width: min(integerText(count).count, maximumWidth), precision: nil, conversion: "d")
         }
         // Missing values print the default as plain text: yt-dlp drops width and flags.
         let fallback = sanitize(key.defaultValue ?? placeholder)
@@ -165,7 +168,7 @@ public enum TemplatePreview {
         switch format.conversion {
         case "d", "i", "u":
             guard let number = value.number, number.isFinite else { return fallback }
-            return pad(signed(String(Int(number.rounded(.towardZero))), format), format, numeric: true)
+            return pad(signed(integerText(number), format), format, numeric: true)
         case "f", "F", "e", "E", "g", "G":
             guard let number = value.number, number.isFinite else { return fallback }
             return pad(signed(String(format: "%.\(format.precision ?? 6)f", number), format), format, numeric: true)
@@ -221,7 +224,16 @@ public enum TemplatePreview {
             }
             total += sign * number
         }
-        return allIntegers && total.rounded() == total ? .int(Int(total)) : .double(total)
+        guard total.isFinite else { return nil }
+        if allIntegers, total.rounded() == total, let exact = Int(exactly: total) { return .int(exact) }
+        return .double(total)
+    }
+
+    /// Python's int() of a float, without trapping on huge values.
+    static func integerText(_ number: Double) -> String {
+        let truncated = number.rounded(.towardZero)
+        if let exact = Int(exactly: truncated) { return String(exact) }
+        return String(format: "%.0f", truncated)
     }
 
     // MARK: - Dates
@@ -232,7 +244,8 @@ public enum TemplatePreview {
         if case let .string(text) = value, text.count == 8, let number = Int(text) {
             return calendar.date(from: DateComponents(year: number / 10000, month: number / 100 % 100, day: number % 100))
         }
-        if let seconds = value.number { return Date(timeIntervalSince1970: seconds) }
+        // Timestamps only within ±3,000 years; anything else is not a date.
+        if let seconds = value.number, abs(seconds) < 9.5e10 { return Date(timeIntervalSince1970: seconds) }
         return nil
     }
 

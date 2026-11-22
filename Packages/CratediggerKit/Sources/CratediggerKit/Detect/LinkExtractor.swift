@@ -33,11 +33,13 @@ public enum LinkExtractor {
                 candidates.append((match.range.location, String(text[swiftRange])))
             }
         }
-        // Whitespace-separated tokens catch host-only forms the detector may skip ("youtu.be/ID").
+        // Whitespace-separated tokens catch forms the detector may skip, but only when they
+        // clearly are links: a scheme, "www." or a known media site ("cover.jpg" and
+        // "St.Vincent" are words, not links; the detector already knows real domains).
         var offset = 0
         for token in text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isWhitespace }) {
             let word = String(token)
-            if word.contains(".") && !candidates.contains(where: { $0.1.contains(word) || word.contains($0.1) }) {
+            if word.contains(".") && isLinkWord(word) && !candidates.contains(where: { $0.1.contains(word) || word.contains($0.1) }) {
                 candidates.append((offset, word))
             }
             offset += word.utf16.count + 1
@@ -51,6 +53,13 @@ public enum LinkExtractor {
             if seen.insert(url.absoluteString).inserted { result.append(url) }
         }
         return result
+    }
+
+    static func isLinkWord(_ word: String) -> Bool {
+        let lower = word.lowercased()
+        if lower.contains("://") || lower.hasPrefix("www.") { return true }
+        guard let host = URLNormalizer.normalize(word)?.host()?.lowercased() else { return false }
+        return KnownHost.site(for: host) != nil
     }
 
     /// Links from a dropped file: `.webloc` (plist), `.url` (Internet shortcut) or text.

@@ -111,12 +111,16 @@ public enum ArgumentBuilder {
         let numbering = EffectiveNumbering.resolve(options.numbering, kind: request.kind,
                                                    itemCount: request.itemCount, explicitNumber: request.explicitNumber)
         let digits = request.explicitDigits ?? (request.kind == .artistReleases ? 2 : FilenameTemplates.digits(forCount: request.itemCount))
+        // A search runs as a bounded "ytsearchN:" query, never the endless results page.
+        let search = searchTarget(for: request)
         var args = protocolArguments
 
         args += ["--ffmpeg-location", context.tools.ffmpeg, "--js-runtimes", "deno:\(context.tools.deno)"]
         args += ["-P", "temp:\(context.tempFolder)", "-P", request.destinationFolder]
         args += ["-o", FilenameTemplates.template(numbering: numbering, digits: digits, kind: request.kind, options: options)]
         if request.usesArchive { args += ["--download-archive", request.archiveFile] }
+        // "This video" links may carry &list=…: without this yt-dlp downloads the whole list.
+        if request.kind == .single || (request.kind == .search && search == nil) { args.append("--no-playlist") }
 
         args += formatArguments(request, context: context)
 
@@ -137,7 +141,7 @@ public enum ArgumentBuilder {
             if options.sponsorBlock { args += ["--sponsorblock-mark", "all"] }
         }
 
-        if request.kind.isCollection {
+        if request.kind.isCollection || search != nil {
             if let filter = MatchFilters.expression(for: options.filters) { args += ["--match-filters", filter] }
             if let max = options.filters.maxDownloads, max > 0 { args += ["--max-downloads", String(max)] }
         }
@@ -148,16 +152,55 @@ public enum ArgumentBuilder {
         if !extra.isEmpty {
             do { args += try ShellQuote.split(extra) } catch { throw .invalidExtraArguments }
         }
-        args += ["--", request.url.absoluteString]
+        args += ["--", search ?? request.url.absoluteString]
         return args
+    }
+
+    /// Default number of results for a search job.
+    public static let searchResultCount = 20
+
+    /// `ytsearchN:<query>` for search jobs (from the results-page URL the classifier
+    /// produces); nil for everything else. N is the item count, 1…100, default 20.
+    public static func searchTarget(for request: JobRequest) -> String? {
+        // YouTube's results URLs are form-encoded: "+" is a space (a real "+" is %2B).
+        guard request.kind == .search,
+              let raw = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+                .percentEncodedQueryItems?.first(where: { $0.name == "search_query" })?.value,
+              let query = raw.replacingOccurrences(of: "+", with: " ").removingPercentEncoding?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !query.isEmpty else { return nil }
+        let count = min(max(request.itemCount ?? searchResultCount, 1), 100)
+        return "ytsearch\(count):\(query)"
+    }
+
+    /// The preset that actually runs: an M4A job for a lossless source becomes ALAC (SPEC §7).
+    /// Pass this to `ItemDone.quality(for:)`.
+    public static func effectiveFormat(for request: JobRequest) -> OutputFormat {
+        request.format == .m4a && request.sourceIsLossless ? .lossless : request.format
+    }
+
+    /// Format selection only (`-f`, `-S`, `--merge-output-format`), for the probe
+    /// (`yt-dlp -J --no-playlist <these> -- URL`) so its pick matches the download.
+    public static func selectionArguments(for request: JobRequest, context: BuildContext) -> [String] {
+        let all = formatArguments(request, context: context)
+        var result: [String] = []
+        var index = 0
+        while index < all.count {
+            if ["-f", "-S", "--merge-output-format"].contains(all[index]), index + 1 < all.count {
+                result += [all[index], all[index + 1]]
+                index += 2
+            } else {
+                index += 1
+            }
+        }
+        return result
     }
 
     // MARK: - Parts
 
     static func formatArguments(_ request: JobRequest, context: BuildContext) -> [String] {
         let options = request.options
-        var format = request.format
-        if format == .m4a && request.sourceIsLossless { format = .lossless }
+        let format = effectiveFormat(for: request)
         switch format {
         case .m4a:
             return ["-f", format.formatSelector(), "-x", "--audio-format", "mp3>mp3/m4a", "--audio-quality", "256K"]
@@ -218,7 +261,16 @@ public enum ArgumentBuilder {
             args += ["--parse-metadata", "\(channelField):%(album)s", "--parse-metadata", "\(channelField):%(album_artist)s"]
         case .single where request.explicitNumber != nil && options.albumFromChannel:
             args += ["--parse-metadata", "\(channelField):%(album)s", "--parse-metadata", "\(channelField):%(album_artist)s"]
-        case .playlist, .album, .artistReleases:
+        case .playlist:
+            // A curated playlist is one album named after it (SPEC §10.5), even when
+            // its tracks carry their own album tags.
+            args += ["--parse-metadata", "%(playlist_title)s:%(album)s",
+                     "--parse-metadata", "%(playlist_uploader,uploader)s:%(album_artist)s"]
+            if isYouTube {
+                args += ["--replace-in-metadata", "album", " - (?:Videos|Shorts|Live|Releases|Playlists)$", "",
+                         "--replace-in-metadata", "album_artist", " - Topic$", ""]
+            }
+        case .album, .artistReleases:
             args += ["--parse-metadata", "%(album,playlist_title)s:%(album)s",
                      "--parse-metadata", "%(album_artist,playlist_uploader,uploader)s:%(album_artist)s"]
             if isYouTube {
