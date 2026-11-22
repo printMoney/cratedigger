@@ -1,0 +1,262 @@
+import Foundation
+
+/// Absolute paths of the helper tools.
+public struct ToolPaths: Sendable, Hashable, Codable {
+    public var ytDlp: String
+    public var ffmpeg: String
+    public var ffprobe: String
+    public var deno: String
+
+    public init(ytDlp: String, ffmpeg: String, ffprobe: String, deno: String) {
+        self.ytDlp = ytDlp
+        self.ffmpeg = ffmpeg
+        self.ffprobe = ffprobe
+        self.deno = deno
+    }
+
+    /// All tools in one folder (the app's tools folder or /opt/homebrew/bin).
+    public static func inFolder(_ folder: String) -> ToolPaths {
+        let base = folder.hasSuffix("/") ? String(folder.dropLast()) : folder
+        return ToolPaths(ytDlp: "\(base)/yt-dlp", ffmpeg: "\(base)/ffmpeg", ffprobe: "\(base)/ffprobe", deno: "\(base)/deno")
+    }
+}
+
+/// Machine/app facts the builder needs (kept out of the request so tests stay pure).
+public struct BuildContext: Sendable, Hashable {
+    public var tools: ToolPaths
+    /// Executable that understands `--cover --mode <m> <files…>` (the app or cdctl).
+    public var coverHookExecutable: String
+    /// `-P temp:` folder for this job's partial files.
+    public var tempFolder: String
+    /// `VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)` (M3 and later).
+    public var hardwareAV1: Bool
+    public var network: NetworkOptions
+
+    public init(tools: ToolPaths, coverHookExecutable: String, tempFolder: String, hardwareAV1: Bool = false, network: NetworkOptions = NetworkOptions()) {
+        self.tools = tools
+        self.coverHookExecutable = coverHookExecutable
+        self.tempFolder = tempFolder
+        self.hardwareAV1 = hardwareAV1
+        self.network = network
+    }
+}
+
+/// One download job as the user confirmed it.
+public struct JobRequest: Sendable, Hashable, Codable {
+    public var url: URL
+    public var kind: LinkKind
+    public var site: Site
+    public var format: OutputFormat
+    public var options: DownloadOptions
+    /// Absolute destination folder (`-P`), chosen and sanitised by the app.
+    public var destinationFolder: String
+    /// Item count from the probe (number width, pace).
+    public var itemCount: Int?
+    /// Subscription jobs: literal track/file number and its width.
+    public var explicitNumber: Int?
+    public var explicitDigits: Int?
+    /// Probe says the source is lossless (flac/wav/alac/aiff): keep it lossless.
+    public var sourceIsLossless: Bool
+
+    public init(url: URL, kind: LinkKind, site: Site, format: OutputFormat, options: DownloadOptions = DownloadOptions(),
+                destinationFolder: String, itemCount: Int? = nil, explicitNumber: Int? = nil, explicitDigits: Int? = nil,
+                sourceIsLossless: Bool = false) {
+        self.url = url
+        self.kind = kind
+        self.site = site
+        self.format = format
+        self.options = options
+        self.destinationFolder = destinationFolder
+        self.itemCount = itemCount
+        self.explicitNumber = explicitNumber
+        self.explicitDigits = explicitDigits
+        self.sourceIsLossless = sourceIsLossless
+    }
+
+    public var usesArchive: Bool { kind.isCollection || explicitNumber != nil }
+
+    public var archiveFile: String {
+        (destinationFolder.hasSuffix("/") ? destinationFolder : destinationFolder + "/") + AppInfo.archiveFileName
+    }
+}
+
+public enum ArgumentBuilderError: Error, Equatable, Sendable {
+    case invalidExtraArguments
+    case unsupportedURL
+}
+
+/// The heart of the app: a pure function from a confirmed job to yt-dlp's argv
+/// (without the executable). Golden-tested (SPEC §5, Appendix B).
+public enum ArgumentBuilder {
+    /// Always added: machine-readable progress and item lines (SPEC §7, §11).
+    public static let protocolArguments: [String] = [
+        "--newline", "--progress", "--progress-delta", "0.5", "--color", "never",
+        "--progress-template", "download:YTDLP_PROGRESS %(progress.{status,downloaded_bytes,total_bytes,total_bytes_estimate,speed,eta,fragment_index,fragment_count})j",
+        "--progress-template", "postprocess:YTDLP_PP %(progress.{status,postprocessor})j",
+        "--print", "before_dl:YTDLP_ITEM %(.{id,title,playlist_index,n_entries,webpage_url,duration,channel})j",
+        "--print", "after_move:YTDLP_DONE %(.{id,title,filepath,ext,acodec,vcodec,format_id,abr})j",
+    ]
+
+    static let tidyTitlePattern = #"(?i)\s*[\(\[](?:official\s+(?:music\s+)?video|official\s+audio|audio|hq|hd|lyrics?|visuali[sz]er)[\)\]]"#
+    static let artistSplitRule = #"title:(?P<artist>.+?)\s+[-–—]\s+(?P<title>.+)"#
+    static let blankDateRule = ":(?P<meta_date>)"
+    static let titleYearRule = #"title:[\(\[](?P<meta_date>(?:19|20)\d{2})[\)\]]"#
+    static let releaseYearRule = #"%(release_year)s:(?P<meta_date>\d{4})"#
+
+    public static func arguments(for request: JobRequest, context: BuildContext) throws(ArgumentBuilderError) -> [String] {
+        guard let scheme = request.url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            throw .unsupportedURL
+        }
+        let options = request.options
+        let numbering = EffectiveNumbering.resolve(options.numbering, kind: request.kind,
+                                                   itemCount: request.itemCount, explicitNumber: request.explicitNumber)
+        let digits = request.explicitDigits ?? (request.kind == .artistReleases ? 2 : FilenameTemplates.digits(forCount: request.itemCount))
+        var args = protocolArguments
+
+        args += ["--ffmpeg-location", context.tools.ffmpeg, "--js-runtimes", "deno:\(context.tools.deno)"]
+        args += ["-P", "temp:\(context.tempFolder)", "-P", request.destinationFolder]
+        args += ["-o", FilenameTemplates.template(numbering: numbering, digits: digits, kind: request.kind, options: options)]
+        if request.usesArchive { args += ["--download-archive", request.archiveFile] }
+
+        args += formatArguments(request, context: context)
+
+        if request.format.mode == .music {
+            args += coverArguments(options.cover, context: context)
+            args += musicTagArguments(request, numbering: numbering)
+            if options.sponsorBlock { args += ["--sponsorblock-remove", "music_offtopic"] }
+        } else {
+            args += ["--embed-thumbnail", "--convert-thumbnails", "jpg", "--embed-metadata"]
+            if !options.embedChapters { args.append("--no-embed-chapters") }
+            args += ["-N", "4"]
+            let languages = options.subtitles.languages.filter { !$0.isEmpty }
+            if !languages.isEmpty {
+                args.append("--write-subs")
+                if options.subtitles.includeAutomatic { args.append("--write-auto-subs") }
+                args += ["--sub-langs", languages.joined(separator: ","), "--embed-subs"]
+            }
+            if options.sponsorBlock { args += ["--sponsorblock-mark", "all"] }
+        }
+
+        if request.kind.isCollection {
+            if let filter = MatchFilters.expression(for: options.filters) { args += ["--match-filters", filter] }
+            if let max = options.filters.maxDownloads, max > 0 { args += ["--max-downloads", String(max)] }
+        }
+        args += paceArguments(options.pace, itemCount: request.kind.isCollection ? request.itemCount : nil)
+        args += networkArguments(context.network)
+
+        let extra = options.extraArguments.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !extra.isEmpty {
+            do { args += try ShellQuote.split(extra) } catch { throw .invalidExtraArguments }
+        }
+        args += ["--", request.url.absoluteString]
+        return args
+    }
+
+    // MARK: - Parts
+
+    static func formatArguments(_ request: JobRequest, context: BuildContext) -> [String] {
+        let options = request.options
+        var format = request.format
+        if format == .m4a && request.sourceIsLossless { format = .lossless }
+        switch format {
+        case .m4a:
+            return ["-f", format.formatSelector(), "-x", "--audio-format", "mp3>mp3/m4a", "--audio-quality", "256K"]
+        case .originalAudio:
+            return ["-f", format.formatSelector(), "-x", "--audio-format", "best"]
+        case .mp3:
+            return ["-f", format.formatSelector(), "-x", "--audio-format", "mp3",
+                    "--audio-quality", options.mp3Quality == .v0 ? "0" : "320K"]
+        case .lossless:
+            if options.losslessCodec == .flac && !(request.format == .m4a) {
+                return ["-f", format.formatSelector(), "-x", "--audio-format", "flac"]
+            }
+            // yt-dlp 2026.10.26 drops its own -acodec alac: force it (SPEC §7 gotcha).
+            return ["-f", format.formatSelector(), "-x", "--audio-format", "alac",
+                    "--postprocessor-args", "ExtractAudio+ffmpeg_o:-c:a alac"]
+        case .mp4:
+            let codec = context.hardwareAV1 ? "vcodec:av01" : "vcodec:h264"
+            let cap = options.resolutionCap == .none ? "" : "res:\(options.resolutionCap.rawValue),"
+            return ["--merge-output-format", "mp4", "--remux-video", "mp4",
+                    "-S", "\(cap)\(codec),lang,quality,res,fps,hdr:12,acodec:aac"]
+        case .originalVideo:
+            var args = ["-f", format.formatSelector(), "--merge-output-format", "mkv"]
+            if options.resolutionCap != .none { args += ["-S", "res:\(options.resolutionCap.rawValue)"] }
+            return args
+        }
+    }
+
+    static func coverArguments(_ mode: CoverMode, context: BuildContext) -> [String] {
+        var args = ["--embed-thumbnail", "--convert-thumbnails", "jpg"]
+        guard mode != .original else { return args }
+        // The exec command goes through a shell and through yt-dlp's template engine:
+        // single-quote the executable and double any "%".
+        let executable = context.coverHookExecutable.replacingOccurrences(of: "%", with: "%%")
+        let quoted = "'" + executable.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        args += ["--exec", "before_dl:\(quoted) --cover --mode \(mode.rawValue) %(thumbnails.:.filepath)#q"]
+        return args
+    }
+
+    static func musicTagArguments(_ request: JobRequest, numbering: EffectiveNumbering) -> [String] {
+        let options = request.options
+        var args = ["--embed-metadata"]
+        if options.tidyTitles { args += ["--replace-in-metadata", "title", tidyTitlePattern, ""] }
+        args += ["--parse-metadata", artistSplitRule, "--parse-metadata", blankDateRule]
+        if options.yearFromTitle { args += ["--parse-metadata", titleYearRule] }
+        args += ["--parse-metadata", releaseYearRule]
+
+        switch numbering {
+        case .chronological: args += ["--parse-metadata", "%(n_entries+1-playlist_index)d:%(track_number)s"]
+        case .playlistOrder: args += ["--parse-metadata", "%(playlist_index)d:%(track_number)s"]
+        case .explicit(let number): args += ["--parse-metadata", "\(number):%(track_number)s"]
+        case .none, .uploadDate: break
+        }
+
+        let isYouTube = request.site == .youtube || request.site == .youtubeMusic
+        let channelField = isYouTube ? "%(channel)s" : "%(channel,uploader)s"
+        switch request.kind {
+        case .channel where options.albumFromChannel:
+            args += ["--parse-metadata", "\(channelField):%(album)s", "--parse-metadata", "\(channelField):%(album_artist)s"]
+        case .single where request.explicitNumber != nil && options.albumFromChannel:
+            args += ["--parse-metadata", "\(channelField):%(album)s", "--parse-metadata", "\(channelField):%(album_artist)s"]
+        case .playlist, .album, .artistReleases:
+            args += ["--parse-metadata", "%(album,playlist_title)s:%(album)s",
+                     "--parse-metadata", "%(album_artist,playlist_uploader,uploader)s:%(album_artist)s"]
+            if isYouTube {
+                args += ["--replace-in-metadata", "album", " - (?:Videos|Shorts|Live|Releases|Playlists)$", "",
+                         "--replace-in-metadata", "album_artist", " - Topic$", ""]
+            }
+        default:
+            break
+        }
+        if options.descriptionInComment { args += ["--parse-metadata", "description:(?s)(?P<meta_comment>.+)"] }
+        if options.clearGenre { args += ["--parse-metadata", ":(?P<meta_genre>)"] }
+        return args
+    }
+
+    static func paceArguments(_ pace: Pace, itemCount: Int?) -> [String] {
+        var effective = pace
+        if pace == .automatic { effective = (itemCount ?? 0) > 50 ? .balanced : .fast }
+        switch effective {
+        case .balanced: return ["--sleep-requests", "1", "--sleep-interval", "3", "--max-sleep-interval", "8"]
+        case .gentle: return ["-t", "sleep"]
+        case .fast, .automatic: return []
+        }
+    }
+
+    static func networkArguments(_ network: NetworkOptions) -> [String] {
+        var args: [String] = []
+        if let rate = network.rateLimit?.trimmingCharacters(in: .whitespaces), !rate.isEmpty { args += ["--limit-rate", rate] }
+        if let proxy = network.proxy?.trimmingCharacters(in: .whitespaces), !proxy.isEmpty { args += ["--proxy", proxy] }
+        switch network.cookies {
+        case .none: break
+        case .browser(let name): args += ["--cookies-from-browser", name]
+        case .file(let path): args += ["--cookies", path]
+        }
+        return args
+    }
+
+    /// "Copy command": the exact line, shell-quoted, with absolute tool paths.
+    public static func commandLine(arguments: [String], tools: ToolPaths) -> String {
+        ShellQuote.commandLine([tools.ytDlp] + arguments)
+    }
+}

@@ -40,16 +40,20 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - Evidence: `scripts/build.sh` → `app: 0 errors, 0 warnings` (Xcode result bundle count) + `cdctl: 0 errors, 0 warnings` + `BUILD OK (Release)`; `scripts/test.sh` → `TESTS OK (1 tests)`. App signed `adhoc,runtime` (hardened). `Cratedigger --cover …` exits 0 in 0.3 s without UI. Xcode 27.2 opened the project (Package Dependencies: CratediggerKit local; scheme Cratedigger › My Mac) and left `project.xcproj` unchanged.
 
 ### M1 Kit core — proof: ≥ 120 unit tests green, golden tests for every preset × kind
-- [ ] `LinkExtractor` (NSDataDetector, `.webloc`/`.url`, one-per-line, trailing punctuation)
-- [ ] `URLNormalizer` (scheme, tracking params, `/videos` default tab)
-- [ ] `URLClassifier` → `LinkKind` + site; table test with ≥ 60 URLs; music/video mode rules
-- [ ] `Preset`, `DownloadOptions`, `FilenameTemplates` (digit count N, preview)
-- [ ] `ArgumentBuilder` (pure) + golden tests: every preset × kind, Appendix B exact
-- [ ] `ShellQuote` (Copy command, shell-style split of extra args)
-- [ ] `LineProtocolParser` (ITEM / PROGRESS / PP / DONE, missing keys)
+- [x] `LinkExtractor` (NSDataDetector, `.webloc`/`.url`, one-per-line, trailing punctuation)
+- [x] `URLNormalizer` (scheme, tracking params, `/videos` default tab)
+- [x] `URLClassifier` → `LinkKind` + site; table test with 70 URLs; music/video mode rules (`ModeRules`)
+- [x] `Preset`, `DownloadOptions` (tolerant JSON decoding), `FilenameTemplates` (digit count N), `FolderNaming`, `MatchFilters`
+- [ ] Template live-preview renderer (`%(…)s` mini engine for the Settings preview)
+- [x] `ArgumentBuilder` (pure): Appendix B exact; invariants for every preset × kind (42 combos); 16 behaviour tests
+- [ ] Golden files per preset × kind (exact arrays, record mode) — only Appendix B is exact so far
+- [x] `ShellQuote` (Copy command, shell-style split of extra args)
+- [ ] `LineProtocolParser` (ITEM / PROGRESS / PP / DONE, missing keys) + quality verdict from `YTDLP_DONE`
 - [ ] `ErrorInterpreter` (every §13 row tested with real sample lines)
-- [ ] `CoverProcessor` + `CoverCLI` (pillarbox, letterbox, both, blurred background, full-bleed, square, tiny, 4:3 hqdefault); always exit 0
-- Evidence:
+- [ ] `CoverProcessor` + `CoverCLI` (pillarbox, letterbox, both, blurred background, full-bleed, square, tiny, 4:3 hqdefault); always exit 0 (`CoverCLI` is a stub that exits 0)
+- Evidence so far (2026-11-22): `scripts/test.sh` → `TESTS OK (68 tests)` in 11 suites; `scripts/build.sh` → `BUILD OK (Release)`, 0 warnings.
+- **Resume here next session:** LineProtocolParser → ErrorInterpreter → CoverProcessor/CoverCLI → preview renderer → golden files → reach ≥ 120 tests → commit "feat: kit core (M1)".
+- Decisions made in M1: artist-release jobs (Releases/Playlists tabs, Bandcamp discography) put each album in a sub-folder via `%(playlist_title)s/` in `-o` (the only folder part allowed); non-YouTube channels use `%(channel,uploader)s` for album tags (SoundCloud has no `channel`); folder names replace `/ : $ \` with look-alikes (yt-dlp expands `$VARS` in paths); the AV1 `-S` sort may prefer VP9 when a video has no AV1 — must be checked with a real run in M3 before relying on it.
 
 ### M2 Tools — proof: fresh tools folder → all three installed; versions print from the app and `cdctl`
 - [ ] `ToolManifest` + `ToolManager` (install, SHA-256 verify, update check once a day, stable/nightly, Homebrew option)
