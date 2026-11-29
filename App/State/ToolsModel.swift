@@ -36,6 +36,8 @@ final class ToolsModel {
     /// Shows the first-run sheet.
     var needsOnboarding = false
     private var launched = false
+    /// The last update check couldn't reach every tool's server: don't mark it done.
+    private var lastCheckHadFailures = false
 
     var location: ToolLocation {
         didSet {
@@ -138,7 +140,7 @@ final class ToolsModel {
         if installError == nil {
             updateMessage = "Updated \(names(pendingUpdates))."
             pendingUpdates = []
-            try? await manager.recordUpdateCheck()
+            if !lastCheckHadFailures { try? await manager.recordUpdateCheck() }
             lastUpdateCheck = await manager.manifest().lastUpdateCheck
         } else {
             updateMessage = nil
@@ -172,6 +174,7 @@ final class ToolsModel {
         let check = await manager.checkForUpdates(force: force)
         isChecking = false
         guard check.performed else { return }
+        lastCheckHadFailures = !check.failures.isEmpty
         let problems = check.failures.sorted { $0.key.rawValue < $1.key.rawValue }
             .map { "\($0.key.displayName): \($0.value)" }.joined(separator: "\n")
         pendingUpdates = check.updates

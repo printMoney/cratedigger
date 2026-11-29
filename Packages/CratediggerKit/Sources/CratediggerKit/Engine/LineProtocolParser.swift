@@ -232,9 +232,12 @@ public struct LogLine: Sendable, Equatable {
     /// The line as yt-dlp printed it.
     public var text: String
 
+    /// yt-dlp's usage errors (a typo in the extra arguments) start with "yt-dlp: error:".
+    static let errorPrefixes = ["ERROR:", "yt-dlp: error:"]
+
     public init(_ text: String) {
         self.text = text
-        if text.hasPrefix("ERROR:") {
+        if Self.errorPrefixes.contains(where: text.hasPrefix) {
             level = .error
         } else if text.hasPrefix("WARNING:") {
             level = .warning
@@ -246,7 +249,7 @@ public struct LogLine: Sendable, Equatable {
     /// The line without its "ERROR: " / "WARNING: " prefix.
     public var message: String {
         let prefix: String = switch level {
-        case .error: "ERROR:"
+        case .error: Self.errorPrefixes.first(where: text.hasPrefix) ?? ""
         case .warning: "WARNING:"
         case .info: ""
         }

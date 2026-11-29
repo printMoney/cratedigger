@@ -106,7 +106,19 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - Engine finding (fixed, with tests): reading output with `FileHandle.bytes` let one quiet job stall every other job's reader (a 12-line test took 30 s) → own `readabilityHandler` reader per job.
 - SPEC's test channel `@discodelicdiscosviajantes6959` answers 404: the same channel ("Discodelic Discos Viajantes") is now `@discodelic_discos_viajantes`; smoke uses its channel ID URL (override: `SMOKE_CHANNEL_URL`).
 - Decisions: persistence = Codable JSON files (queue + history) instead of SwiftData: jobs are value types that cross actors anyway, no migration framework needed, easy to test; revisit only if the Library outgrows it. `cdctl` is the cover hook in smoke runs. Probe and download each list a channel (≈ 1 min for 5,000+ videos); reusing the probe's JSON with `--load-info-json` is a possible M6 speed-up.
-- **Resume here next session:** M4 part 2 (apply the M3 review, Settings tabs, Library actions, screenshots into `docs/screenshots/`).
+- Adversarial review of the M3 diff (subagent, frozen copy): 10 findings + 7 minor, fixed with regression tests (`ReviewM3Tests.swift`), smoke still `SMOKE OK` (33/33, 69 s):
+  1. removing a job could leak its parallel slot and keep-awake, and never deleted `partial/<id>` → removal goes through `finish()`, partial files always deleted;
+  2. yt-dlp read the user's own config (e.g. `-x --audio-format mp3` turned MP4 jobs into audio) → `--ignore-config` on every call (Appendix B + this flag; goldens re-recorded);
+  3. retries and messages used the log of every earlier run (network then missing format never got the relaxed retry; "Interrupted by user" as the final message) → current run only, retry budget per error kind;
+  4. probes, scans and subscription checks ignored cookies and proxy → `ProbeService(network:)`, `SubscriptionCheck(…network:)`;
+  5. an interrupted tool install failed forever with HTTP 416 → a complete staged file is verified and reused; 416 restarts the download;
+  6. "stop after N" restarted its count on every resume/retry → each run passes N minus what is done;
+  7. "Topic" channels: the bare-URL fallback returns an empty list (exit 0) and "succeeded" with nothing → no fallback; empty lists fail clearly; the error now offers the Releases tab;
+  8. a playlist run whose only errors were skips ended "failed" → done;
+  9. skips and "already in the archive" were counted again on every run → per item ID, own downloads excluded;
+  10. saved jobs kept their old command (stale cover-hook path after moving the app) → commands are rebuilt for every run.
+  Minor: playability check only for MP4 (QuickTime never plays MKV), a pause/cancel arriving after success keeps "done", the process handle is marked finished in the termination handler, the line reader no longer closes a handle that may still be read, a listing that fails half-way is an error, a partly failed update check isn't recorded, yt-dlp usage errors ("no such option") become the message.
+- **Resume here next session:** M4 part 2 (Settings tabs with `AppSettings` → engine/probe network options, Library actions, screenshots into `docs/screenshots/`).
 
 ### M4 Main window — proof: screenshots reviewed against §14
 - [x] Store: `JobStore` (queue + history in `jobs.json`, lossy per job, atomic; saved at most every 2 s and on quit) — jobs survived a relaunch (Library screenshot)

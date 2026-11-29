@@ -59,7 +59,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .network: "Can't reach the site. Check your internet connection."
         case .notFound: "Nothing was found at this link. It may be mistyped, private or deleted."
         case .unsupportedURL: "yt-dlp doesn't support this site."
-        case .missingChannelTab: "This channel has no Videos tab (common for automatic “Topic” channels)."
+        case .missingChannelTab: "This channel has no Videos tab. Automatic “Topic” channels only list albums."
         case .formatUnavailable: "That quality isn't offered for this item."
         case .outdated: "yt-dlp is probably outdated."
         case .other: "The download failed."
@@ -81,7 +81,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .network: .retry
         case .notFound: .none
         case .unsupportedURL: .none
-        case .missingChannelTab: .downloadAllUploads
+        case .missingChannelTab: .useReleasesTab
         case .formatUnavailable: .retryRelaxedFormat
         case .outdated: .updateYtDlp
         case .other: .copyLog
@@ -111,7 +111,7 @@ public enum ErrorAction: String, Sendable, Codable {
     case reinstallDeno
     case updateYtDlp
     case retryRelaxedFormat
-    case downloadAllUploads
+    case useReleasesTab
     case skip
     case useMemberCookies
     case useBrowserCookies
@@ -130,7 +130,7 @@ public enum ErrorAction: String, Sendable, Codable {
         case .reinstallDeno: "Reinstall Deno"
         case .updateYtDlp: "Update yt-dlp"
         case .retryRelaxedFormat: "Retry with Best Available"
-        case .downloadAllUploads: "Download All Uploads"
+        case .useReleasesTab: "Use the Releases Tab"
         case .skip: nil
         case .useMemberCookies: "Use Browser Cookies…"
         case .useBrowserCookies: "Use Browser Cookies…"
@@ -150,7 +150,7 @@ public enum ErrorAction: String, Sendable, Codable {
         case .retryLaterGentleOrCookies: "Retry later with Gentle pace, or turn on browser cookies."
         case .pauseAndSwitchToGentle: "The job pauses for 30 minutes and continues at Gentle pace."
         case .retryRelaxedFormat: "Retries once with the best format the site offers."
-        case .downloadAllUploads: "Uses the channel's full uploads list instead, keeping the oldest-first numbering."
+        case .useReleasesTab: "Downloads the artist's albums and singles instead, one folder per release."
         case .useMemberCookies: "Needs cookies from an account with a membership."
         case .retryLater: "Subscriptions try again later automatically."
         default: nil

@@ -23,7 +23,9 @@ struct ArgumentBuilderTests {
     /// SPEC Appendix B, argument for argument.
     @Test func appendixBChannelArchiveM4A() throws {
         let args = try ArgumentBuilder.arguments(for: Golden.request(.m4a, .channel), context: Golden.context)
+        // Appendix B plus "--ignore-config" (M3 review: a user's own yt-dlp config must not apply).
         let expected: [String] = [
+            "--ignore-config",
             "--newline", "--progress", "--progress-delta", "0.5", "--color", "never",
             "--progress-template", "download:YTDLP_PROGRESS %(progress.{status,downloaded_bytes,total_bytes,total_bytes_estimate,speed,eta,fragment_index,fragment_count})j",
             "--progress-template", "postprocess:YTDLP_PP %(progress.{status,postprocessor})j",
@@ -249,7 +251,7 @@ struct ArgumentBuilderTests {
     @Test func copyCommandIsShellQuotedWithAbsoluteToolPath() throws {
         let args = try ArgumentBuilder.arguments(for: Golden.request(.m4a, .channel), context: Golden.context)
         let line = ArgumentBuilder.commandLine(arguments: args, tools: Golden.tools)
-        #expect(line.hasPrefix("/TOOLS/yt-dlp --newline --progress"))
+        #expect(line.hasPrefix("/TOOLS/yt-dlp --ignore-config --newline --progress"))
         #expect(line.contains("-P '/HOME/Music/Cratedigger/Discos Viajantes'"))
         #expect(try ShellQuote.split(line) == ["/TOOLS/yt-dlp"] + args)
     }

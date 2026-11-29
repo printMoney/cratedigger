@@ -104,12 +104,12 @@ extension URLNormalizerTests {
         #expect(normalized("https://on.soundcloud.com/AbCd") == "https://on.soundcloud.com/AbCd")
     }
 
-    @Test func channelWithoutTabForTheUploadsRetry() {
-        func bare(_ text: String) -> String? { URLNormalizer.channelURLWithoutTab(URL(string: text)!)?.absoluteString }
-        #expect(bare("https://www.youtube.com/@SomeArtist-Topic/videos") == "https://www.youtube.com/@SomeArtist-Topic")
-        #expect(bare("https://www.youtube.com/channel/UCabc/videos") == "https://www.youtube.com/channel/UCabc")
-        #expect(bare("https://www.youtube.com/watch?v=BHcfpV8vUZU") == nil)
-        #expect(bare("https://www.youtube.com/@handle") == nil)
+    @Test func channelTabsForTheTopicChannelHint() {
+        func url(_ text: String, _ tab: String) -> String? { URLNormalizer.channelURL(URL(string: text)!, tab: tab)?.absoluteString }
+        #expect(url("https://www.youtube.com/@SomeArtist-Topic/videos", "releases") == "https://www.youtube.com/@SomeArtist-Topic/releases")
+        #expect(url("https://www.youtube.com/channel/UCabc/videos", "") == "https://www.youtube.com/channel/UCabc")
+        #expect(url("https://www.youtube.com/watch?v=BHcfpV8vUZU", "releases") == nil)
+        #expect(url("https://www.youtube.com/@handle", "") == nil, "already the bare channel")
     }
 }
 
@@ -164,7 +164,7 @@ extension ErrorInterpreterTests {
     @Test func topicChannelsWithoutVideosTab() throws {
         let diagnosis = try #require(ErrorInterpreter.diagnose(line: "ERROR: [youtube:tab] @SomeArtist-Topic: This channel does not have a videos tab"))
         #expect(diagnosis.kind == .missingChannelTab)
-        #expect(diagnosis.action == .downloadAllUploads)
+        #expect(diagnosis.action == .useReleasesTab)
         #expect(diagnosis.itemID == "@SomeArtist-Topic")
     }
 }

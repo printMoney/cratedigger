@@ -70,10 +70,15 @@ public struct URLSessionHTTPClient: HTTPClient {
 
     public func download(from url: URL, to destination: URL, progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws {
         var attempt = 0
+        var restarted = false
         while true {
             do {
                 try await downloadOnce(from: url, to: destination, progress: progress)
                 return
+            } catch HTTPError.status(416, _) where !restarted {
+                // "Range not satisfiable": the partial file is complete or stale. Start over.
+                try? FileManager.default.removeItem(at: destination)
+                restarted = true
             } catch let error where attempt < retries && Self.isTransient(error) {
                 attempt += 1
                 try await Task.sleep(for: .seconds(attempt * 2))

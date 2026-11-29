@@ -197,7 +197,10 @@ public actor ToolManager {
 
         // 1. Download and verify; a bad resumed file is fetched once more from scratch.
         let asset = staging.appending(path: release.downloadURL.lastPathComponent)
-        for attempt in 1...2 {
+        // A complete file from an earlier attempt (the install stopped after downloading)
+        // is used as it is: asking the server for more of it gets HTTP 416 (M3 review).
+        let alreadyComplete = fm.fileExists(atPath: asset.path) && (try? Checksums.sha256(of: asset)) == release.sha256
+        for attempt in 1...2 where !alreadyComplete {
             progress(.downloading(kind, received: 0, expected: nil))
             try await client.download(from: release.downloadURL, to: asset) { received, expected in
                 progress(.downloading(kind, received: received, expected: expected))

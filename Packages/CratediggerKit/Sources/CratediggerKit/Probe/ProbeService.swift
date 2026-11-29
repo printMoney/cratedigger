@@ -6,19 +6,25 @@ import Foundation
 /// cached for 10 minutes.
 public actor ProbeService {
     public let tools: ToolPaths
+    /// Cookies and proxy apply to probes too: an age-restricted or members-only link
+    /// can't even be looked at without them (M3 review).
+    public let network: NetworkOptions
     let lifetime: TimeInterval
     let now: @Sendable () -> Date
     private var cache: [String: (date: Date, result: ProbeResult)] = [:]
 
-    public init(tools: ToolPaths, cacheLifetime: TimeInterval = 600, now: @escaping @Sendable () -> Date = { Date() }) {
+    public init(tools: ToolPaths, network: NetworkOptions = NetworkOptions(), cacheLifetime: TimeInterval = 600,
+                now: @escaping @Sendable () -> Date = { Date() }) {
         self.tools = tools
+        self.network = network
         self.lifetime = cacheLifetime
         self.now = now
     }
 
     /// The probe's argument list (without the executable).
-    public static func arguments(for url: URL, kind: LinkKind, selection: [String], tools: ToolPaths) -> [String] {
-        var args = ["--js-runtimes", "deno:\(tools.deno)", "--ffmpeg-location", tools.ffmpeg, "--color", "never"]
+    public static func arguments(for url: URL, kind: LinkKind, selection: [String], tools: ToolPaths,
+                                 network: NetworkOptions = NetworkOptions()) -> [String] {
+        var args = ["--ignore-config", "--js-runtimes", "deno:\(tools.deno)", "--ffmpeg-location", tools.ffmpeg, "--color", "never"]
         var target = url.absoluteString
         switch kind {
         case .single:
@@ -31,11 +37,11 @@ public actor ProbeService {
         case .playlist, .album, .channel, .artistReleases:
             args += ["-J", "--flat-playlist"]
         }
-        return args + ["--", target]
+        return args + ArgumentBuilder.networkArguments(network) + ["--", target]
     }
 
     public func probe(_ url: URL, kind: LinkKind, selection: [String] = []) async throws -> ProbeResult {
-        let args = Self.arguments(for: url, kind: kind, selection: selection, tools: tools)
+        let args = Self.arguments(for: url, kind: kind, selection: selection, tools: tools, network: network)
         let key = args.joined(separator: "\u{1F}")
         if let hit = cache[key], now().timeIntervalSince(hit.date) < lifetime { return hit.result }
         // Big channels take about a minute to list (5,686 videos: 55 s).
@@ -46,6 +52,10 @@ public actor ProbeService {
             throw ProbeError.failed(ErrorInterpreter.diagnose(lines: LineProtocolParser.lines(in: result.errorOutput)))
         }
         let parsed = try ProbeParser.parse(Data(result.output.utf8))
+        if case let .collection(collection) = parsed, collection.entryCount == 0, collection.entries.isEmpty {
+            // yt-dlp answers an empty list (e.g. a "Topic" channel's uploads) without an error.
+            throw ProbeError.failed(Diagnosis(kind: .other, line: "ERROR: Nothing to download: this list is empty."))
+        }
         cache[key] = (now(), parsed)
         return parsed
     }
@@ -56,8 +66,9 @@ public actor ProbeService {
 
     /// Streams a large collection's entries as they are found ("Scanning… 340 found").
     public func scan(_ url: URL, onFound: @escaping @Sendable (Int) -> Void) async throws -> [ProbeEntry] {
-        let args = ["--flat-playlist", "--lazy-playlist", "--print", "%(.{id,title,duration,url})j",
-                    "--js-runtimes", "deno:\(tools.deno)", "--color", "never", "--", url.absoluteString]
+        let args = ["--ignore-config", "--flat-playlist", "--lazy-playlist", "--print", "%(.{id,title,duration,url})j",
+                    "--js-runtimes", "deno:\(tools.deno)", "--color", "never"]
+            + ArgumentBuilder.networkArguments(network) + ["--", url.absoluteString]
         return try await Self.streamEntries(args, tools: tools, onFound: onFound)
     }
 
@@ -68,8 +79,10 @@ public actor ProbeService {
             if let count = collector.accept(line) { onFound(count) }
         }
         let (entries, errors) = collector.result()
-        // --break-on-existing ends with a non-zero status by design; only fail when nothing useful came back.
-        if !exit.succeeded, entries.isEmpty, let diagnosis = ErrorInterpreter.diagnose(lines: errors) {
+        // --break-on-existing and --max-downloads end with 101, which counts as success.
+        // Anything else is a failure, even with a partial list: numbering from half a
+        // list would be wrong.
+        if !exit.succeeded, let diagnosis = ErrorInterpreter.diagnose(lines: errors) {
             throw ProbeError.failed(diagnosis)
         }
         return entries
@@ -104,14 +117,15 @@ public actor ProbeService {
 /// the channel newest-first and stops at the first archived item; the result is
 /// returned oldest-first, ready to number. Only valid after the initial sync completed.
 public enum SubscriptionCheck {
-    public static func arguments(for url: URL, archive: String, tools: ToolPaths) -> [String] {
-        ["--flat-playlist", "--lazy-playlist", "--download-archive", archive, "--break-on-existing",
-         "--print", "%(.{id,title,url,duration})j", "--js-runtimes", "deno:\(tools.deno)", "--color", "never",
-         "--", url.absoluteString]
+    public static func arguments(for url: URL, archive: String, tools: ToolPaths, network: NetworkOptions = NetworkOptions()) -> [String] {
+        ["--ignore-config", "--flat-playlist", "--lazy-playlist", "--download-archive", archive, "--break-on-existing",
+         "--print", "%(.{id,title,url,duration})j", "--js-runtimes", "deno:\(tools.deno)", "--color", "never"]
+            + ArgumentBuilder.networkArguments(network) + ["--", url.absoluteString]
     }
 
-    public static func newItems(at url: URL, archive: String, tools: ToolPaths) async throws -> [ProbeEntry] {
-        let entries = try await ProbeService.streamEntries(arguments(for: url, archive: archive, tools: tools), tools: tools) { _ in }
+    public static func newItems(at url: URL, archive: String, tools: ToolPaths, network: NetworkOptions = NetworkOptions()) async throws -> [ProbeEntry] {
+        let entries = try await ProbeService.streamEntries(arguments(for: url, archive: archive, tools: tools, network: network),
+                                                           tools: tools) { _ in }
         return entries.reversed()
     }
 }

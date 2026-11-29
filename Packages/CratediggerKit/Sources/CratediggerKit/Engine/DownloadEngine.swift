@@ -67,6 +67,12 @@ public struct DownloadJob: Sendable, Equatable, Codable, Identifiable {
     public var expectedEntryIDs: [String]?
     /// Picture for the queue row (from the probe).
     public var thumbnailURL: URL?
+    /// The format selector was relaxed after "Requested format is not available".
+    public var relaxedFormat: Bool?
+    /// Automatic retries used, per error kind (each kind has its own budget).
+    public var retryCounts: [String: Int]?
+    /// Items counted as skipped, so a resumed run doesn't count them twice.
+    public var skippedIDs: [String]?
 
     public init(id: UUID = UUID(), request: JobRequest, title: String, createdAt: Date = Date(),
                 expectedEntryIDs: [String]? = nil, thumbnailURL: URL? = nil) {
@@ -147,6 +153,9 @@ public actor DownloadEngine {
     private var running: [UUID: ProcessHandle] = [:]
     private var pauseRequested: Set<UUID> = []
     private var cancelRequested: Set<UUID> = []
+    private var removeRequested: Set<UUID> = []
+    /// Output of the current run only: retries and messages are decided from it.
+    private var runLines: [UUID: [String]] = [:]
     private var itemSource: [UUID: String] = [:]
     private var lastEmit: [UUID: Date] = [:]
     private var wakeTask: Task<Void, Never>?
@@ -221,6 +230,8 @@ public actor DownloadEngine {
         job.state = .queued
         job.arguments = []
         job.retries = 0
+        job.retryCounts = nil
+        job.relaxedFormat = nil
         job.resumeAt = nil
         job.failures = []
         job.diagnosis = nil
@@ -242,10 +253,23 @@ public actor DownloadEngine {
         }
     }
 
+    /// Removes a job and its partial files. A running job is stopped first and
+    /// disappears when its process has ended (its slot is released there).
     public func remove(_ id: UUID) {
-        if running[id] != nil { cancel(id) }
+        if let handle = running[id] {
+            removeRequested.insert(id)
+            handle.interrupt()
+            escalate(id, handle)
+            return
+        }
+        drop(id)
+    }
+
+    private func drop(_ id: UUID) {
+        removeTempFolder(id)
         jobs[id] = nil
         logs[id] = nil
+        runLines[id] = nil
         order.removeAll { $0 == id }
         continuation.yield(.removed(id))
     }
@@ -302,28 +326,46 @@ public actor DownloadEngine {
     }
 
     private func execute(_ id: UUID, handle: ProcessHandle) async {
-        guard var job = jobs[id] else { return }
+        guard var job = jobs[id], !removeRequested.contains(id) else {
+            finish(id, exit: nil, launchFailure: nil)
+            return
+        }
         let temp = settings.paths.partialFolder(forJob: id)
         let context = BuildContext(tools: settings.tools, coverHookExecutable: settings.coverHookExecutable,
                                    tempFolder: temp.path, hardwareAV1: settings.hardwareAV1, network: settings.network)
-        if job.arguments.isEmpty {
-            do {
-                job.arguments = try ArgumentBuilder.arguments(for: job.request, context: context)
-            } catch {
-                let reason = error == .invalidExtraArguments
-                    ? "ERROR: The extra yt-dlp arguments can't be read (check the quotes)."
-                    : "ERROR: Only http(s) links can be downloaded."
+        // The command is rebuilt for every run, never reused from an earlier one: the app may
+        // have moved, settings may have changed, and "stop after N" counts only what is left.
+        var request = job.request
+        if let max = request.options.filters.maxDownloads, max > 0, !job.finished.isEmpty {
+            let left = max - job.finished.count
+            guard left > 0 else {
                 jobs[id] = job
-                finish(id, exit: nil, launchFailure: Diagnosis(kind: .other, line: reason))
+                finish(id, exit: ProcessExit(status: 0, signaled: false), launchFailure: nil)
                 return
             }
+            request.options.filters.maxDownloads = left
+        }
+        do {
+            var arguments = try ArgumentBuilder.arguments(for: request, context: context)
+            if job.relaxedFormat == true { arguments = ArgumentBuilder.relaxingFormat(arguments) ?? arguments }
+            job.arguments = arguments
+        } catch {
+            let reason = error == .invalidExtraArguments
+                ? "ERROR: The extra yt-dlp arguments can't be read (check the quotes)."
+                : "ERROR: Only http(s) links can be downloaded."
+            jobs[id] = job
+            finish(id, exit: nil, launchFailure: Diagnosis(kind: .other, line: reason))
+            return
         }
         try? FileManager.default.createDirectory(atPath: job.request.destinationFolder, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         if let expected = job.expectedEntryIDs, job.request.usesArchive {
-            job.alreadyInArchive = ArchiveFile.count(of: expected, in: job.request.archiveFile)
+            // What the archive had before this job: its own downloads don't count.
+            let own = Set(job.finished.map(\.id))
+            job.alreadyInArchive = ArchiveFile.count(of: expected.filter { !own.contains($0) }, in: job.request.archiveFile)
         }
         jobs[id] = job
+        runLines[id] = []
         logs[id, default: JobLog()].append("$ " + ArgumentBuilder.commandLine(arguments: job.arguments, tools: settings.tools))
 
         let (lines, sink) = AsyncStream<String>.makeStream()
@@ -347,6 +389,7 @@ public actor DownloadEngine {
 
     private func apply(_ line: String, to id: UUID) {
         logs[id, default: JobLog()].append(line)
+        runLines[id, default: []].append(line)
         guard var job = jobs[id] else { return }
         var important = false
         switch LineProtocolParser.parse(line) {
@@ -381,7 +424,8 @@ public actor DownloadEngine {
             job.activity = nil
             if let path = done.filepath, !path.isEmpty {
                 WhereFroms.set([itemSource[id] ?? job.request.url.absoluteString], on: path)
-                if format.mode == .video {
+                // QuickTime never plays MKV, so only the MP4 preset is checked.
+                if format == .mp4 {
                     Task {
                         let playable = await Playability.isPlayable(URL(filePath: path))
                         self.setPlayable(playable, item: item.id, filepath: path, in: id)
@@ -390,10 +434,18 @@ public actor DownloadEngine {
             }
             important = true
         case let .log(log):
-            guard log.level == .error, !pauseRequested.contains(id), !cancelRequested.contains(id),
+            guard log.level == .error, !pauseRequested.contains(id), !cancelRequested.contains(id), !removeRequested.contains(id),
                   let diagnosis = ErrorInterpreter.diagnose(line: line) else { break }
             if diagnosis.countsAsSkipped {
-                job.skipped += 1
+                // A resumed run meets the same private video again: count it once.
+                if let item = diagnosis.itemID {
+                    if !(job.skippedIDs ?? []).contains(item) {
+                        job.skippedIDs = (job.skippedIDs ?? []) + [item]
+                        job.skipped += 1
+                    }
+                } else {
+                    job.skipped += 1
+                }
             } else {
                 job.failures.append(ItemFailure(itemID: diagnosis.itemID, diagnosis: diagnosis))
             }
@@ -411,14 +463,25 @@ public actor DownloadEngine {
     private func finish(_ id: UUID, exit: ProcessExit?, launchFailure: Diagnosis?) {
         if running.removeValue(forKey: id) != nil { keepAwake.end() }
         itemSource[id] = nil
-        guard var job = jobs[id] else {
+        let lines = runLines.removeValue(forKey: id) ?? []
+        if removeRequested.remove(id) != nil || jobs[id] == nil {
+            pauseRequested.remove(id)
+            cancelRequested.remove(id)
+            if jobs[id] != nil { drop(id) }
             schedule()
             return
         }
+        guard var job = jobs[id] else { return }
         job.fraction = nil
         job.speed = nil
         job.eta = nil
         job.activity = nil
+        // A run that already ended well stays done, even if Pause or Cancel came too late.
+        let succeeded = launchFailure == nil && exit?.succeeded == true
+        if succeeded {
+            pauseRequested.remove(id)
+            cancelRequested.remove(id)
+        }
         if cancelRequested.remove(id) != nil {
             pauseRequested.remove(id)
             job.state = .cancelled
@@ -430,15 +493,30 @@ public actor DownloadEngine {
             job.state = .failed
             job.finishedAt = now()
             job.diagnosis = launchFailure
-        } else if let exit, exit.succeeded {
-            job.state = .done
+        } else if succeeded {
             job.finishedAt = now()
-            job.diagnosis = job.failures.isEmpty ? nil : ErrorInterpreter.diagnose(lines: logs[id]?.lines ?? [])
+            let sawItems = lines.contains { $0.hasPrefix(LineProtocolParser.itemPrefix) }
+            if job.request.kind.isCollection, !sawItems, job.finished.isEmpty, job.alreadyInArchive == 0,
+               job.expectedEntryIDs?.isEmpty ?? true {
+                // yt-dlp ends "successfully" on an empty list (e.g. a "Topic" channel's uploads).
+                job.state = .failed
+                job.diagnosis = Diagnosis(kind: .other, line: "ERROR: Nothing to download: this list is empty.")
+            } else {
+                job.state = .done
+                job.diagnosis = job.failures.isEmpty ? nil : ErrorInterpreter.diagnose(lines: lines)
+            }
             removeTempFolder(id)
         } else {
-            let diagnosis = ErrorInterpreter.diagnose(lines: logs[id]?.lines ?? [])
+            let diagnosis = ErrorInterpreter.diagnose(lines: lines)
             job.diagnosis = diagnosis
-            if !retryIfUseful(&job, diagnosis) {
+            let errors = lines.filter { LogLine($0).level == .error }
+            let onlySkips = !errors.isEmpty && errors.allSatisfy { ErrorInterpreter.diagnose(line: $0)?.countsAsSkipped == true }
+            if job.request.kind.isCollection && onlySkips {
+                // Private or upcoming items only: the list itself went fine.
+                job.state = .done
+                job.finishedAt = now()
+                removeTempFolder(id)
+            } else if !retryIfUseful(&job, diagnosis) {
                 job.state = job.finished.isEmpty ? .failed : .done
                 job.finishedAt = now()
             }
@@ -447,28 +525,24 @@ public actor DownloadEngine {
         schedule()
     }
 
-    /// Automatic second tries (SPEC §13).
+    /// Automatic second tries (SPEC §13), each error kind with its own budget.
     private func retryIfUseful(_ job: inout DownloadJob, _ diagnosis: Diagnosis?) -> Bool {
         guard let kind = diagnosis?.kind else { return false }
+        let used = job.retryCounts?[kind.rawValue] ?? 0
         switch kind {
-        case .formatUnavailable where job.retries == 0:
-            guard let relaxed = ArgumentBuilder.relaxingFormat(job.arguments) else { return false }
-            job.arguments = relaxed
-        case .missingChannelTab where job.retries == 0:
-            // "Topic" channels have no Videos tab: the bare channel URL lists all uploads.
-            guard let bare = URLNormalizer.channelURLWithoutTab(job.request.url) else { return false }
-            job.request.url = bare
-            job.arguments = []
-        case .rateLimited where job.retries < 3:
+        case .formatUnavailable where used < 1:
+            guard ArgumentBuilder.relaxingFormat(job.arguments) != nil else { return false }
+            job.relaxedFormat = true
+        case .rateLimited where used < 3:
             // Pause 30 minutes, then continue at Gentle pace.
             job.request.options.pace = .gentle
-            job.arguments = []
             job.resumeAt = now().addingTimeInterval(30 * 60)
-        case .network where job.retries < 2:
-            job.resumeAt = now().addingTimeInterval(Double(job.retries + 1) * 15)
+        case .network where used < 2:
+            job.resumeAt = now().addingTimeInterval(Double(used + 1) * 15)
         default:
             return false
         }
+        job.retryCounts = (job.retryCounts ?? [:]).merging([kind.rawValue: used + 1]) { _, new in new }
         job.retries += 1
         job.state = .queued
         job.failures = []

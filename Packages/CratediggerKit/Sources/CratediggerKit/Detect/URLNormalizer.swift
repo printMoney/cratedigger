@@ -189,15 +189,16 @@ public enum URLNormalizer {
         return components
     }
 
-    /// The channel without its tab (".../@name/videos" → ".../@name"). For this URL yt-dlp
-    /// downloads all uploads and, for "Topic" channels that have no Videos tab, switches to
-    /// the channel's uploads playlist. The retry after "This channel does not have a videos tab".
-    public static func channelURLWithoutTab(_ url: URL) -> URL? {
+    /// The same channel with another tab (".../@name/videos" → ".../@name/releases"), or
+    /// without one when `tab` is empty. Offered after "This channel does not have a videos
+    /// tab": automatic "Topic" channels list their albums under Releases.
+    public static func channelURL(_ url: URL, tab: String) -> URL? {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let host = components.host?.lowercased(), host == "www.youtube.com" || host == "youtube.com" else { return nil }
         let segments = components.path.split(separator: "/").map(String.init)
-        guard let base = channelBaseLength(segments), segments.count > base else { return nil }
-        components.path = "/" + segments.prefix(base).joined(separator: "/")
+        guard let base = channelBaseLength(segments) else { return nil }
+        components.path = "/" + (Array(segments.prefix(base)) + (tab.isEmpty ? [] : [tab])).joined(separator: "/")
+        guard components.path != "/" + segments.joined(separator: "/") else { return nil }
         components.queryItems = nil
         components.fragment = nil
         return components.url

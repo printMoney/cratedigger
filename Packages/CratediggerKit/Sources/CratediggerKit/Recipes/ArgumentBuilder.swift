@@ -90,6 +90,9 @@ public enum ArgumentBuilderError: Error, Equatable, Sendable {
 public enum ArgumentBuilder {
     /// Always added: machine-readable progress and item lines (SPEC §7, §11).
     public static let protocolArguments: [String] = [
+        // A user's own ~/.config/yt-dlp/config (say "-x --audio-format mp3") would otherwise
+        // apply to every job (verified by the M3 review): our recipes must be the whole story.
+        "--ignore-config",
         "--newline", "--progress", "--progress-delta", "0.5", "--color", "never",
         "--progress-template", "download:YTDLP_PROGRESS %(progress.{status,downloaded_bytes,total_bytes,total_bytes_estimate,speed,eta,fragment_index,fragment_count})j",
         "--progress-template", "postprocess:YTDLP_PP %(progress.{status,postprocessor})j",
@@ -325,7 +328,7 @@ public enum ArgumentBuilder {
         }
     }
 
-    static func networkArguments(_ network: NetworkOptions) -> [String] {
+    public static func networkArguments(_ network: NetworkOptions) -> [String] {
         var args: [String] = []
         if let rate = network.rateLimit?.trimmingCharacters(in: .whitespaces), !rate.isEmpty { args += ["--limit-rate", rate] }
         if let proxy = network.proxy?.trimmingCharacters(in: .whitespaces), !proxy.isEmpty { args += ["--proxy", proxy] }

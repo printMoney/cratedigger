@@ -1,5 +1,6 @@
 {
   "album" : [
+    "--ignore-config",
     "--newline",
     "--progress",
     "--progress-delta",
@@ -71,6 +72,7 @@
     "https://music.youtube.com/playlist?list=OLAK5uy_nMr9h2VlS-2PULNP7Ze8ULYFBXR7BL1V0"
   ],
   "artistReleases" : [
+    "--ignore-config",
     "--newline",
     "--progress",
     "--progress-delta",
@@ -142,6 +144,7 @@
     "https://www.youtube.com/@discodelicdiscosviajantes6959/releases"
   ],
   "channel" : [
+    "--ignore-config",
     "--newline",
     "--progress",
     "--progress-delta",
@@ -211,6 +214,7 @@
     "https://www.youtube.com/@discodelicdiscosviajantes6959/videos"
   ],
   "playlist" : [
+    "--ignore-config",
     "--newline",
     "--progress",
     "--progress-delta",
@@ -282,6 +286,7 @@
     "https://www.youtube.com/playlist?list=PLrEnWoR732-BHrPp_Pm8_VleD68f9s14-"
   ],
   "search" : [
+    "--ignore-config",
     "--newline",
     "--progress",
     "--progress-delta",
@@ -337,6 +342,7 @@
     "ytsearch20:grupo raro noche de luna"
   ],
   "single" : [
+    "--ignore-config",
     "--newline",
     "--progress",
     "--progress-delta",
@@ -393,6 +399,7 @@
     "https://www.youtube.com/watch?v=BHcfpV8vUZU"
   ],
   "unknown" : [
+    "--ignore-config",
     "--newline",
     "--progress",
     "--progress-delta",

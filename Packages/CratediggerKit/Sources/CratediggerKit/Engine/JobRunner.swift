@@ -82,6 +82,7 @@ public enum JobRunner {
 
         let exitBox = ExitBox()
         process.terminationHandler = { finished in
+            handle.ended() // before anything else: its pid may be reused from now on
             exitBox.set(ProcessExit(status: finished.terminationStatus, signaled: finished.terminationReason == .uncaughtSignal))
         }
         try process.run()
@@ -90,7 +91,6 @@ public enum JobRunner {
 
         let reader = LineReader(pipe.fileHandleForReading, onLine: onLine)
         let exit = await exitBox.value()
-        handle.ended()
         // Drain what is left. A leftover child process may hold the pipe open, so the
         // end of output is awaited for at most 2 s after yt-dlp itself has exited.
         await reader.finish(within: .seconds(2))
@@ -166,8 +166,9 @@ public enum JobRunner {
                 defer { waiter = nil }
                 return waiter
             }
+            // Not closed here: the handler may still be reading on its own queue. The pipe
+            // closes when it is released.
             handle.readabilityHandler = nil
-            try? handle.close()
             waiting?.resume()
         }
     }

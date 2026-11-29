@@ -168,22 +168,21 @@ struct DownloadEngineTests {
         #expect(job.diagnosis?.kind == .rateLimited)
     }
 
-    @Test func topicChannelIsRetriedWithoutTheVideosTab() async throws {
+    /// M3 review: the bare-channel fallback returns an empty list for "Topic" channels,
+    /// so the job fails with the Releases hint instead of "succeeding" with nothing.
+    @Test func topicChannelFailsWithAReleasesHint() async throws {
         let fake = try FakeYtDlp("""
-        if [ ! -f "$dir/tried" ]; then
-          touch "$dir/tried"
-          echo 'ERROR: [youtube:tab] @SomeArtist-Topic: This channel does not have a videos tab' >&2
-          exit 1
-        fi
-        \(FakeYtDlp.done("abc", "song.m4a"))
+        echo 'ERROR: [youtube:tab] @SomeArtist-Topic: This channel does not have a videos tab' >&2
+        exit 1
         """)
         let (engine, paths) = try fake.engine()
         let request = singleRequest(paths, url: "https://www.youtube.com/@SomeArtist-Topic/videos", kind: .channel, items: 12)
         let id = await engine.enqueue(request, title: "Some Artist - Topic")
         let job = try await waitUntil(engine, id) { $0.state.isFinished }
-        #expect(job.state == .done)
-        #expect(job.request.url.absoluteString == "https://www.youtube.com/@SomeArtist-Topic")
-        #expect(job.arguments.last == "https://www.youtube.com/@SomeArtist-Topic")
+        #expect(job.state == .failed)
+        #expect(job.diagnosis?.kind == .missingChannelTab)
+        #expect(job.diagnosis?.action == .useReleasesTab)
+        #expect(job.retries == 0)
     }
 
     @Test func parallelLimitQueuesTheRest() async throws {
