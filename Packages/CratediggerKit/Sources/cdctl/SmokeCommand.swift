@@ -17,7 +17,17 @@ func smokeCommand(_ arguments: [String]) async -> Never {
         let printer = ToolProgressPrinter()
         do { try await manager.install { printer.handle($0) } } catch { fail("tool install failed: \(error)") }
     }
-    for folder in [paths.musicFolder, paths.moviesFolder, paths.caches] { try? FileManager.default.removeItem(at: folder) }
+    // Like the app with automatic updates (on by default): YouTube changes break older yt-dlp versions.
+    let check = await manager.checkForUpdates(force: true)
+    if !check.updates.isEmpty {
+        print("updating " + check.updates.map { "\($0.kind.displayName) \($0.installedVersion ?? "?") → \($0.release.version)" }
+            .joined(separator: ", "))
+        let printer = ToolProgressPrinter()
+        do { _ = try await manager.install(releases: check.updates.map(\.release)) { printer.handle($0) } } catch {
+            fail("tool update failed: \(error)")
+        }
+    }
+    for folder in [paths.musicFolder, paths.moviesFolder, paths.caches, paths.logs] { try? FileManager.default.removeItem(at: folder) }
 
     let smoke = Smoke(paths: paths, downloader: CLIDownloader(paths: paths))
     let video = "https://www.youtube.com/watch?v=BHcfpV8vUZU"

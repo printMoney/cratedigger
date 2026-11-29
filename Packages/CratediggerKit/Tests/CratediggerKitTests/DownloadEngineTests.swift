@@ -209,6 +209,27 @@ struct DownloadEngineTests {
         #expect(job.diagnosis?.kind == .toolMissing)
     }
 
+    @Test func forgettingFilesKeepsThemOnDiskAndTheRestOfTheJob() async throws {
+        let fake = try FakeYtDlp("""
+        echo 'YTDLP_ITEM {"id": "a", "title": "A", "playlist_index": 1, "n_entries": 2}'
+        \(FakeYtDlp.done("a", "a.m4a"))
+        echo 'YTDLP_ITEM {"id": "b", "title": "B", "playlist_index": 2, "n_entries": 2}'
+        \(FakeYtDlp.done("b", "b.m4a"))
+        exit 0
+        """)
+        let (engine, paths) = try fake.engine()
+        let id = await engine.enqueue(singleRequest(paths, url: "https://www.youtube.com/playlist?list=PLx", kind: .playlist, items: 2), title: "List")
+        let done = try #require(await engine.waitForCompletion(of: id))
+        #expect(done.finished.map(\.id) == ["a", "b"])
+        let forgotten = try #require(done.finished.first(where: { $0.id == "a" }))
+        await engine.forget(files: [forgotten.filepath], in: id)
+        await engine.forget(files: [forgotten.filepath], in: UUID()) // unknown job: nothing happens
+        let job = try #require(await engine.job(id))
+        #expect(job.state == .done)
+        #expect(job.finished.map(\.id) == ["b"])
+        #expect(FileManager.default.fileExists(atPath: forgotten.filepath)) // only the list entry goes
+    }
+
     @Test func settingsAndArchiveHelpers() throws {
         let paths = try freshPaths()
         #expect(EngineSettings(tools: .homebrew, paths: paths, coverHookExecutable: "/x", parallelJobs: 0).parallelJobs == 1)

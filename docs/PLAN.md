@@ -22,9 +22,11 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 | Topic | Decision | Why |
 |---|---|---|
 | Project file | JSON `Cratedigger.xcodeproj/project.xcproj` created with Xcode's `xcodeproj` CLI, synchronized `App/` folder | SPEC §4 option 1; verified in M0 |
-| Persistence | SwiftData via `@ModelActor`, Sendable DTOs across actors (spike in M3; fallback documented there) | SPEC §4 |
+| Persistence | Codable JSON (`jobs.json` via `JobStore`), not SwiftData (decided in M3) | jobs are Sendable value types that cross actors anyway; no migration framework; easy to test |
+| Settings | `AppSettings` in UserDefaults (download options as JSON); a `revision` counter makes the engine and probe pick up changes at once | simple, testable by hand, survives app updates |
+| Job logs | one file per job in `Logs/` (`<title> (<id>).log`, last 500 lines), written after every run, deleted with the job | Settings ▸ Advanced ▸ Open Logs Folder; logs survive a relaunch |
 | Hotkey | decided in M5 (Carbon `RegisterEventHotKey`, no dependency, unless the recorder UI needs KeyboardShortcuts) | fewer dependencies |
-| Screenshots | DEBUG-only `--demo-state <name>` launch argument puts the UI in a fixed state; `screencapture -l <windowID>` captures only our window | deterministic, no Accessibility permission, never captures the user's other windows |
+| Screenshots | DEBUG-only `--demo-*` launch arguments (`App/System/DemoOptions.swift`) put the UI in a fixed state; `scripts/screenshots.sh` captures only our windows with `screencapture -l <windowID>` | deterministic, no Accessibility permission, never captures the user's other windows |
 | Test isolation | All base folders (tools, caches, app support) overridable with `CRATEDIGGER_HOME`; tests/smoke use `build/` inside the project | never touch or delete the user's real folders during tests |
 
 ## Milestones
@@ -118,7 +120,6 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
   9. skips and "already in the archive" were counted again on every run → per item ID, own downloads excluded;
   10. saved jobs kept their old command (stale cover-hook path after moving the app) → commands are rebuilt for every run.
   Minor: playability check only for MP4 (QuickTime never plays MKV), a pause/cancel arriving after success keeps "done", the process handle is marked finished in the termination handler, the line reader no longer closes a handle that may still be read, a listing that fails half-way is an error, a partly failed update check isn't recorded, yt-dlp usage errors ("no such option") become the message.
-- **Resume here next session:** M4 part 2 (Settings tabs with `AppSettings` → engine/probe network options, Library actions, screenshots into `docs/screenshots/`).
 
 ### M4 Main window — proof: screenshots reviewed against §14
 - [x] Store: `JobStore` (queue + history in `jobs.json`, lossy per job, atomic; saved at most every 2 s and on quit) — jobs survived a relaunch (Library screenshot)
@@ -129,13 +130,20 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - [x] Options sheet: numbering, cover, tags, MP3/lossless variants, video resolution/subtitles/chapters, SponsorBlock, filters (dates, durations, title words, stop after), item picker (Select All/None/Newest N), pace, extra arguments with the `--exec` warning, Copy Command
 - [x] Queue: Active / Queued / Finished Today, thumbnail, status line ("Downloading 2 of 3 · 4.2 MB/s · 2 min left"), progress, status chip, hover pause/resume/retry/cancel/reveal, context menu (copy link/command, log, retry failed, open folder, remove), log sheet with Copy Log
 - [x] Duplicate detection (`DuplicateCheck`: focus the queued job; "Downloaded on … Download again?") and low-disk-space warning
-- [~] Library table: search, sort, open, reveal, copy link — Quick Look, re-download with another preset, remove/Trash in part 2
-- [ ] Settings scene: General, Music, Video, Network, Advanced (Tools done in M2) — part 2
-- [ ] Screenshots in `docs/screenshots/` (empty, channel detected, queue running, Settings) — part 2, after the review fixes
+- [x] Library table: search, sort, open, reveal, copy link, Quick Look on Space, Download Again as another preset (from the file's own "Where from" link, not the whole channel), Remove from List (files stay), Move to Trash… with confirmation
+- [x] Settings scene: Music (preset, folder, file names with live preview, numbering, cover, tags), Video (preset, folder, resolution cap, subtitles, chapters, SponsorBlock), Network (parallel jobs, pace, speed limit, proxy, cookies with the main-account warning), Tools (M2), Advanced (extra arguments, temporary files folder, keep partial files, open logs, reset). General comes with its features in M5; the Apple Music hand-off with Should item 5.
+- [x] Screenshots in `docs/screenshots/` via `scripts/screenshots.sh`: main-empty, channel-detected, queue-running, settings, settings-network, settings-advanced
 - Evidence (part 1, 2026-11-23): `scripts/test.sh` → `TESTS OK (183 tests)`; `scripts/build.sh` → 0 warnings. Debug app with a test home (`build/shots/m4-*.png`): empty window; channel detected (243 tracks, about 4.19 GB, M4A); real 3-track download from the window (badge 1, "3 of 243 · Processing cover…", then "3 files downloaded"; files 241–243 on disk); Library after relaunch.
 - Fixed while looking at screenshots: cluster controls truncated ("D…", "Optio…", Download "…"), empty state shown under the card, "- Videos" titles, channel avatars cropped to 16:9, folder pill collapsing to an icon, "3 of 243" progress for a 3-item job (`targetCount`: list minus archive, picker, stop-after).
 - Mode note: a plain YouTube channel has no music signal in SPEC §6's rules, so it starts as Video; switching once is remembered per site.
-- DEBUG flags for screenshots: `--demo-paste`, `--demo-download`, `--demo-max`, `--demo-mode`, `--demo-tab` (plus M2's).
+- DEBUG flags for screenshots: `--demo-paste`, `--demo-download`, `--demo-max`, `--demo-mode`, `--demo-tab`, `--demo-settings-tab` (plus M2's).
+- Evidence (part 2, 2026-11-29): `scripts/test.sh` → `TESTS OK (200 tests)`; `scripts/build.sh` → Release 0 errors, 0 warnings; `scripts/smoke.sh` → `SMOKE OK` (33 checks, 72 s); all six screenshots reviewed against §14; two links pasted at once in the Debug app (test home) → two jobs, both songs downloaded "No re-encode", one log file each.
+- Real-world break found by smoke (2026-11-29): YouTube's new player crashed yt-dlp 2026.10.26's challenge solver inside Deno ("a.addOnDisposeCallback is not a function"), so the M4A stream answered 403. yt-dlp 2026.11.23 fixes it. Changes: smoke now installs pending tool updates first, like the app does daily; the error interpreter says "yt-dlp needs an update" when the solver crashed in a working Deno (it used to say "Reinstall Deno", which wouldn't help).
+- Part 2 also: settings reach new downloads, probes and the engine at once; job logs are saved after every run, shown again after a relaunch and deleted with the job (`JobFilesTests`); Cancel can keep partial files so Retry continues them; the temporary-files folder can be moved; Reset All Settings now also resets the presets and tool choices in the running app (before: only after a relaunch); the screenshot script stops only its own Debug build, never another Cratedigger; settings changes reach the engine even when only the Settings window is open (the app model observes them itself, not the main window's view).
+- Fixed while looking at screenshots (part 2): code font on the "Own template" and "Extra yt-dlp arguments" labels, the folder pill shrinking to "Di…s" at the minimum width (the preset menu now gives way first), empty space below the Network and Advanced tabs.
+- Not yet tried by hand: the Library's right-click actions (built on tested Kit code: `forget`, Where-from links), the Options sheet's item picker, and changing a setting with no main window open — checked in the M4 review.
+- Known: some screenshots show the window inactive (grey traffic lights); the README shots in M7 need the active look.
+- **Resume here next session:** M4 adversarial review (SPEC §0.5), then M5.
 
 ### M5 System — proof: screenshots + manual checklist
 - [ ] `MenuBarExtra` (window style, ~360 pt): clipboard card via pasteboard detection, active jobs, bottom row
@@ -177,14 +185,14 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 | # | Must item | Milestone | Evidence |
 |---|---|---|---|
 | [x] 1 | Tool manager and onboarding | M2 | Fresh-folder install via `cdctl` and via the app (screenshots), versions in Settings ▸ Tools; 13 tests (M2) |
-| [ ] 2 | Smart field, multi-link, classifier, probe, detection card | M1, M3, M4 | |
-| [~] 3 | Presets + `ArgumentBuilder` with golden tests | M1 | Kit done: Appendix B exact + golden files for 6 presets × 7 kinds (M1). Preset picker UI in M4. |
-| [~] 4 | Queue engine, line protocol, pause/resume/cancel, parallel, logs, Copy command | M3, M4 | Engine done and tested (M3: pause/resume/cancel/retries/parallel, log, command line); queue UI in M4 |
-| [~] 5 | Channel archive: chronological numbering, archive file, filters, item picker | M1, M3, M4 | Numbering, archive and re-check proven in smoke 4 (M3); filters/item picker UI in M4 |
+| [x] 2 | Smart field, multi-link, classifier, probe, detection card | M1, M3, M4 | Classifier and link-extractor tests (M1); probe tests and smoke (M3); smart field and detection card with a real channel (`channel-detected.png`), two links pasted at once → two finished jobs (M4) |
+| [x] 3 | Presets + `ArgumentBuilder` with golden tests | M1, M4 | Appendix B exact + golden files for 6 presets × 7 kinds (M1); preset picker in the action cluster and Settings ▸ Music/Video (M4 screenshots) |
+| [x] 4 | Queue engine, line protocol, pause/resume/cancel, parallel, logs, Copy command | M3, M4 | Engine tested (M3: pause/resume/cancel/retries/parallel, log, command line); queue with hover actions, log sheet, Copy Command, saved logs; real 3-track download from the window (M4, `queue-running.png`) |
+| [~] 5 | Channel archive: chronological numbering, archive file, filters, item picker | M1, M3, M4 | Numbering, archive and re-check proven in smoke 4 (M3); filters and item picker in the Options sheet, "stop after 3" used in the real download from the window (M4); item picker not yet tried by hand |
 | [x] 6 | Cover hook and tag rules | M1, M3 | CoverProcessor fixtures; smoke 1–4: square covers, title/artist tags, comment = source URL, track numbers 243/242/241 (M3) |
 | [x] 7 | Error interpreter | M1, M3 | Every §13 row + "Not found" + "No Videos tab" tested (42 sample lines, incl. real smoke lines); smoke 6 shows the friendly error (M3) |
 | [ ] 8 | Menu bar extra, clipboard card, global hotkey | M5 | |
-| [ ] 9 | Library, Settings, notifications, Dock badge, keep-awake | M4, M5 | |
+| [~] 9 | Library, Settings, notifications, Dock badge, keep-awake | M4, M5 | Library and Settings (M4 screenshots, `forget` and log tests); keep-awake in the engine (M3); notifications and Dock badge in M5 |
 | [ ] 10 | README + screenshots, LICENSE, CHANGELOG, CLAUDE.md; GitHub repo (after asking) | M7 | |
 
 ## Items the brief marks "(verify)" — results go here

@@ -232,6 +232,12 @@ public enum ErrorInterpreter {
 
     private static let itemPattern = try? NSRegularExpression(pattern: #"^(?:ERROR|WARNING): \[([^\]]+)\] ([^\s:]+): "#)
 
+    /// The JavaScript runtime ran, but yt-dlp's challenge solver failed inside it (seen
+    /// 2026-11-29: "[jsc] Error solving 2 challenge requests using "deno" provider: Error
+    /// running deno process"). YouTube changed its player: a newer yt-dlp is the fix.
+    private static let solverCrash = try? NSRegularExpression(
+        pattern: #"\[jsc\] Error solving|Error running \w+ process"#, options: [.caseInsensitive])
+
     /// Reads one ERROR line on its own (an item's failure reason while a playlist
     /// runs). Returns nil for warnings and other log lines.
     public static func diagnose(line: String) -> Diagnosis? {
@@ -247,9 +253,12 @@ public enum ErrorInterpreter {
     ///    403), a cause found in a WARNING line wins instead.
     /// 3. An error the table doesn't know is shown verbatim, unless a strong warning
     ///    (JS runtime, tools, outdated yt-dlp) explains it.
+    /// 4. "Challenge solving failed" after the solver crashed in a working runtime means
+    ///    yt-dlp is outdated, not that the runtime is missing.
     public static func diagnose(lines: some Sequence<String>) -> Diagnosis? {
         var errors: [(line: String, kind: ErrorKind?)] = []
         var bestWarning: (rank: Int, line: String, kind: ErrorKind)?
+        var crashedSolver: String?
 
         for raw in lines {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -257,11 +266,17 @@ public enum ErrorInterpreter {
             case .error:
                 errors.append((line, kind(of: line)))
             case .warning:
+                if crashedSolver == nil, solverCrash?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
+                    crashedSolver = line
+                }
                 guard let kind = kind(of: line), kind.countsInWarnings, let rank = rank(of: kind) else { continue }
                 if bestWarning == nil || rank < bestWarning!.rank { bestWarning = (rank, line, kind) }
             case .info:
                 continue
             }
+        }
+        if let crashedSolver, bestWarning?.kind == .jsRuntimeMissing, let rank = rank(of: .outdated) {
+            bestWarning = (rank, crashedSolver, .outdated)
         }
 
         let failures = errors.filter { !($0.kind?.countsAsSkipped ?? false) }

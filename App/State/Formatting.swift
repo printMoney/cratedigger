@@ -73,3 +73,15 @@ extension DownloadJob {
         }
     }
 }
+
+extension Pace {
+    /// Labels for the pace pickers (Settings ▸ Network and the Options sheet).
+    var displayName: String {
+        switch self {
+        case .automatic: "Automatic (Balanced above 50 items)"
+        case .fast: "Fast"
+        case .balanced: "Balanced"
+        case .gentle: "Gentle (fewer bot checks)"
+        }
+    }
+}

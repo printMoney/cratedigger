@@ -70,13 +70,14 @@ struct OptionsSheet: View {
 
                 Section("Advanced") {
                     Picker("Pace", selection: $field.options.pace) {
-                        Text("Automatic (Balanced above 50 items)").tag(Pace.automatic)
-                        Text("Fast").tag(Pace.fast)
-                        Text("Balanced").tag(Pace.balanced)
-                        Text("Gentle (fewer bot checks)").tag(Pace.gentle)
+                        ForEach(Pace.allCases, id: \.self) { Text($0.displayName).tag($0) }
                     }
-                    TextField("Extra yt-dlp arguments", text: $field.options.extraArguments, prompt: Text("e.g. --limit-rate 2M"))
-                        .font(.body.monospaced())
+                    LabeledContent("Extra yt-dlp arguments") {
+                        TextField("Extra yt-dlp arguments", text: $field.options.extraArguments, prompt: Text("e.g. --limit-rate 2M"))
+                            .labelsHidden()
+                            .font(.body.monospaced())
+                            .multilineTextAlignment(.trailing)
+                    }
                     if let warning = extraArgumentsWarning {
                         Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }

@@ -259,6 +259,26 @@ struct ErrorInterpreterTests {
         #expect(ErrorInterpreter.diagnose(lines: precondition)?.kind == .outdated)
     }
 
+    /// Real output from 2026-11-29 (yt-dlp 2026.10.26, Deno 2.9.8): Deno ran, the solver
+    /// crashed on YouTube's new player and the M4A stream answered 403.
+    @Test func crashingChallengeSolverMeansUpdateYtDlpNotReinstallDeno() throws {
+        let lines = [
+            #"WARNING: [youtube] [jsc] Error solving 2 challenge requests using "deno" provider: Error running deno process (returncode: 1): error: Uncaught (in promise) TypeError: a.addOnDisposeCallback is not a function"#,
+            "    at Object.g.X (eval at <anonymous> (file:///tmp/$deno$stdin.js:58:6268), <anonymous>:4345:7)",
+            "WARNING: [youtube] BHcfpV8vUZU: Signature solving failed: Some formats may be missing. Ensure you have a supported JavaScript runtime and challenge solver script distribution installed.",
+            "WARNING: [youtube] BHcfpV8vUZU: n challenge solving failed: Some formats may be missing. Ensure you have a supported JavaScript runtime and challenge solver script distribution installed.",
+            "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+        ]
+        let diagnosis = try #require(ErrorInterpreter.diagnose(lines: lines))
+        #expect(diagnosis.kind == .outdated)
+        #expect(diagnosis.action == .updateYtDlp)
+        #expect(diagnosis.itemID == nil) // "[jsc]" is not an item
+        // Without the crash it really is the runtime: no Deno, no solver.
+        #expect(ErrorInterpreter.diagnose(lines: lines.dropFirst(2))?.kind == .jsRuntimeMissing)
+        // A crash with nothing failing gives no message at all (other formats may have worked).
+        #expect(ErrorInterpreter.diagnose(lines: lines.prefix(1)) == nil)
+    }
+
     @Test func realErrorBeatsUnrelatedWarning() {
         let lines = [
             "WARNING: [youtube] BHcfpV8vUZU: n challenge solving failed: Some formats may be missing.",

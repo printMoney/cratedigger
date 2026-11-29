@@ -55,7 +55,6 @@ struct MainView: View {
             tools.launch()
             app.launch()
         }
-        .onChange(of: tools.location) { app.toolsChanged() }
         .task {
             if DemoOptions.openSettings { openSettings() }
         }

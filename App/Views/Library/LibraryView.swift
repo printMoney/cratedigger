@@ -1,5 +1,6 @@
 import AppKit
 import CratediggerKit
+import QuickLook
 import SwiftUI
 
 /// One finished file, for the Library table.
@@ -21,6 +22,8 @@ struct LibraryView: View {
     @State private var search = ""
     @State private var sort = [KeyPathComparator(\LibraryRow.date, order: .reverse)]
     @State private var selection = Set<LibraryRow.ID>()
+    @State private var preview: URL?
+    @State private var trashRequest: [LibraryRow] = []
 
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sort) {
@@ -34,12 +37,38 @@ struct LibraryView: View {
             TableColumn("Folder", value: \.folder).width(min: 90, ideal: 140)
         }
         .contextMenu(forSelectionType: LibraryRow.ID.self) { ids in
+            let picked = rows.filter { ids.contains($0.id) }
+            Button("Quick Look") { preview = picked.first?.file }
             Button("Show in Finder") { reveal(ids) }
-            Button("Copy Link") { app.copy(rows.filter { ids.contains($0.id) }.map(\.source).joined(separator: "\n")) }
+            Button("Copy Link") { app.copy(picked.map(\.source).joined(separator: "\n")) }
+            if picked.count == 1, let row = picked.first {
+                Menu("Download Again as") {
+                    ForEach(OutputFormat.allCases, id: \.self) { format in
+                        Button(format.displayName) { app.downloadAgain(row, as: format) }
+                    }
+                }
+            }
+            Divider()
+            Button("Remove from List") { app.forget(picked) }
+            Button("Move to Trash…", role: .destructive) { trashRequest = picked }
         } primaryAction: { ids in
             for row in rows where ids.contains(row.id) { NSWorkspace.shared.open(row.file) }
         }
         .searchable(text: $search, placement: .toolbar, prompt: "Search the Library")
+        .onKeyPress(.space) {
+            guard let row = rows.first(where: { selection.contains($0.id) }) else { return .ignored }
+            preview = row.file
+            return .handled
+        }
+        .quickLookPreview($preview, in: rows.filter { selection.contains($0.id) }.map(\.file))
+        .confirmationDialog(trashTitle, isPresented: Binding(get: { !trashRequest.isEmpty }, set: { if !$0 { trashRequest = [] } })) {
+            Button("Move to Trash", role: .destructive) {
+                app.trash(trashRequest)
+                trashRequest = []
+            }
+        } message: {
+            Text("You can get them back from the Trash until you empty it.")
+        }
         .overlay {
             if rows.isEmpty {
                 ContentUnavailableView(search.isEmpty ? "Nothing downloaded yet" : "No matches",
@@ -68,6 +97,10 @@ struct LibraryView: View {
         var name = URL(filePath: item.filepath).deletingPathExtension().lastPathComponent
         if let range = name.range(of: #"^\d+ - "#, options: .regularExpression) { name.removeSubrange(range) }
         return name.isEmpty ? item.title : name
+    }
+
+    private var trashTitle: String {
+        trashRequest.count == 1 ? "Move “\(trashRequest[0].title)” to the Trash?" : "Move \(trashRequest.count) files to the Trash?"
     }
 
     private func reveal(_ ids: Set<LibraryRow.ID>) {

@@ -84,6 +84,14 @@ public struct DownloadJob: Sendable, Equatable, Codable, Identifiable {
         self.thumbnailURL = thumbnailURL
     }
 
+    /// "Title (1A2B3C4D).log": easy to find in Finder, unique per job.
+    public var logFileName: String {
+        var name = String(title.map { "/:\\".contains($0) || $0.isNewline ? Character("-") : $0 }.prefix(80))
+            .trimmingCharacters(in: .whitespaces)
+        while name.hasPrefix(".") { name.removeFirst() }
+        return "\(name.isEmpty ? "Download" : name) (\(id.uuidString.prefix(8))).log"
+    }
+
     /// Items that ended this run: downloaded, skipped or failed.
     public var settledCount: Int { finished.count + skipped + failures.count }
 
@@ -119,15 +127,19 @@ public struct EngineSettings: Sendable, Equatable {
     /// Jobs running at the same time (SPEC §5: default 3, 1–6).
     public var parallelJobs: Int
     public var network: NetworkOptions
+    /// Settings ▸ Advanced: Cancel keeps the job's partial files, so Retry continues them.
+    public var keepPartialFiles: Bool
     public var hardwareAV1: Bool
 
     public init(tools: ToolPaths, paths: AppPaths, coverHookExecutable: String, parallelJobs: Int = 3,
-                network: NetworkOptions = NetworkOptions(), hardwareAV1: Bool = Capabilities.hardwareAV1) {
+                network: NetworkOptions = NetworkOptions(), keepPartialFiles: Bool = false,
+                hardwareAV1: Bool = Capabilities.hardwareAV1) {
         self.tools = tools
         self.paths = paths
         self.coverHookExecutable = coverHookExecutable
         self.parallelJobs = min(max(parallelJobs, 1), 6)
         self.network = network
+        self.keepPartialFiles = keepPartialFiles
         self.hardwareAV1 = hardwareAV1
     }
 }
@@ -195,7 +207,11 @@ public actor DownloadEngine {
 
     public func allJobs() -> [DownloadJob] { order.compactMap { jobs[$0] } }
     public func job(_ id: UUID) -> DownloadJob? { jobs[id] }
-    public func log(for id: UUID) -> JobLog? { logs[id] }
+    /// This launch's output, or the log saved by an earlier launch.
+    public func log(for id: UUID) -> JobLog? {
+        if let log = logs[id] { return log }
+        return jobs[id].flatMap(savedLog(for:))
+    }
 
     public func update(_ settings: EngineSettings) {
         self.settings = settings
@@ -248,7 +264,7 @@ public actor DownloadEngine {
         } else if !job.state.isFinished {
             job.state = .cancelled
             job.finishedAt = now()
-            removeTempFolder(id)
+            if !settings.keepPartialFiles { removeTempFolder(id) }
             store(job, force: true)
         }
     }
@@ -267,11 +283,19 @@ public actor DownloadEngine {
 
     private func drop(_ id: UUID) {
         removeTempFolder(id)
+        if let job = jobs[id] { try? FileManager.default.removeItem(at: logFile(for: job)) }
         jobs[id] = nil
         logs[id] = nil
         runLines[id] = nil
         order.removeAll { $0 == id }
         continuation.yield(.removed(id))
+    }
+
+    /// Library ▸ Remove from List: forgets finished files (the files themselves stay).
+    public func forget(files: Set<String>, in id: UUID) {
+        guard var job = jobs[id] else { return }
+        job.finished.removeAll { files.contains($0.filepath) }
+        store(job, force: true)
     }
 
     /// Waits until the job is finished, paused, or waiting to retry.
@@ -366,6 +390,7 @@ public actor DownloadEngine {
         }
         jobs[id] = job
         runLines[id] = []
+        if logs[id] == nil, let saved = savedLog(for: job) { logs[id] = saved } // runs from earlier launches
         logs[id, default: JobLog()].append("$ " + ArgumentBuilder.commandLine(arguments: job.arguments, tools: settings.tools))
 
         let (lines, sink) = AsyncStream<String>.makeStream()
@@ -486,7 +511,7 @@ public actor DownloadEngine {
             pauseRequested.remove(id)
             job.state = .cancelled
             job.finishedAt = now()
-            removeTempFolder(id)
+            if !settings.keepPartialFiles { removeTempFolder(id) }
         } else if pauseRequested.remove(id) != nil {
             job.state = .paused
         } else if let launchFailure {
@@ -522,6 +547,7 @@ public actor DownloadEngine {
             }
         }
         store(job, force: true)
+        saveLog(id)
         schedule()
     }
 
@@ -563,6 +589,26 @@ public actor DownloadEngine {
 
     private func removeTempFolder(_ id: UUID) {
         try? FileManager.default.removeItem(at: settings.paths.partialFolder(forJob: id))
+    }
+
+    // MARK: - Log files
+
+    /// One file per job, written after every run and deleted with the job.
+    private func logFile(for job: DownloadJob) -> URL {
+        settings.paths.logs.appending(path: job.logFileName)
+    }
+
+    private func saveLog(_ id: UUID) {
+        guard let job = jobs[id], let log = logs[id] else { return }
+        try? FileManager.default.createDirectory(at: settings.paths.logs, withIntermediateDirectories: true)
+        try? Data((log.text + "\n").utf8).write(to: logFile(for: job), options: .atomic)
+    }
+
+    private func savedLog(for job: DownloadJob) -> JobLog? {
+        guard let text = try? String(contentsOf: logFile(for: job), encoding: .utf8) else { return nil }
+        var log = JobLog()
+        log.append(contentsOf: text.split(separator: "\n").map(String.init))
+        return log
     }
 
     private func store(_ job: DownloadJob, force: Bool) {

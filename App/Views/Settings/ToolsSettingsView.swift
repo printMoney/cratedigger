@@ -27,7 +27,7 @@ struct ToolsSettingsView: View {
             } header: {
                 Text("Installed Tools")
             } footer: {
-                Text(tools.location == .managed ? tools.toolsFolder.path : ToolPaths.homebrewFolder)
+                Text(((tools.location == .managed ? tools.toolsFolder.path : ToolPaths.homebrewFolder) as NSString).abbreviatingWithTildeInPath)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)

@@ -16,12 +16,15 @@ enum CratediggerMain {
 
 struct CratediggerApp: App {
     @State private var tools: ToolsModel
+    @State private var settings: AppSettings
     @State private var app: AppModel
 
     init() {
         let tools = ToolsModel()
+        let settings = AppSettings()
         _tools = State(initialValue: tools)
-        _app = State(initialValue: AppModel(tools: tools))
+        _settings = State(initialValue: settings)
+        _app = State(initialValue: AppModel(tools: tools, settings: settings))
     }
 
     var body: some Scene {
@@ -29,12 +32,14 @@ struct CratediggerApp: App {
             MainView()
                 .environment(app)
                 .environment(tools)
+                .environment(settings)
         }
         .defaultSize(width: 1080, height: 720)
         Settings {
             SettingsView()
                 .environment(tools)
                 .environment(app)
+                .environment(settings)
         }
     }
 }

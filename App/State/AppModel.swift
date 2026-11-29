@@ -44,8 +44,11 @@ enum AppAlert: Identifiable {
 /// Everything here runs on the main actor; the engine is an actor of its own.
 @Observable
 final class AppModel {
-    let paths: AppPaths
+    /// The standard folders (CRATEDIGGER_HOME in tests) before the user's choices.
+    let basePaths: AppPaths
+    private(set) var paths: AppPaths
     let tools: ToolsModel
+    let settings: AppSettings
     let field = SmartFieldModel()
     let store: JobStore
     private(set) var engine: DownloadEngine
@@ -60,19 +63,20 @@ final class AppModel {
     private var started = false
     private var saveScheduled = false
 
-    init(tools: ToolsModel, paths: AppPaths = .standard()) {
-        self.paths = paths
+    init(tools: ToolsModel, settings: AppSettings, paths: AppPaths = .standard()) {
+        basePaths = paths
+        self.paths = settings.paths(paths)
         self.tools = tools
+        self.settings = settings
         store = JobStore.standard(paths)
-        engine = DownloadEngine(settings: Self.engineSettings(tools.toolPaths, paths))
-        probe = ProbeService(tools: tools.toolPaths)
+        engine = DownloadEngine(settings: Self.engineSettings(tools.toolPaths, settings.paths(paths), settings))
+        probe = ProbeService(tools: tools.toolPaths, network: settings.network)
     }
 
-    static func engineSettings(_ tools: ToolPaths, _ paths: AppPaths) -> EngineSettings {
-        let defaults = UserDefaults.standard
-        return EngineSettings(tools: tools, paths: paths,
-                              coverHookExecutable: Bundle.main.executablePath ?? "/Applications/Cratedigger.app/Contents/MacOS/Cratedigger",
-                              parallelJobs: defaults.object(forKey: "parallelJobs") as? Int ?? 3)
+    static func engineSettings(_ tools: ToolPaths, _ paths: AppPaths, _ settings: AppSettings) -> EngineSettings {
+        EngineSettings(tools: tools, paths: paths,
+                       coverHookExecutable: Bundle.main.executablePath ?? "/Applications/Cratedigger.app/Contents/MacOS/Cratedigger",
+                       parallelJobs: settings.parallelJobs, network: settings.network, keepPartialFiles: settings.keepPartialFiles)
     }
 
     var buildContext: BuildContext {
@@ -90,6 +94,7 @@ final class AppModel {
         guard !started else { return }
         started = true
         field.app = self
+        observeConfiguration()
         let events = engine.events
         Task { for await event in events { self.apply(event) } }
         Task {
@@ -102,18 +107,35 @@ final class AppModel {
         }
     }
 
-    /// The tools moved (Homebrew ↔ own folder): new jobs and probes use the new paths.
-    func toolsChanged() {
-        let settings = Self.engineSettings(tools.toolPaths, paths)
+    /// Settings and the tools location reach the engine and probe at once, with or without
+    /// a main window (the Settings window can be open on its own).
+    private func observeConfiguration() {
+        withObservationTracking {
+            _ = settings.revision
+            _ = tools.location
+        } onChange: { [weak self] in
+            // Called before the change lands: apply it on the next turn, then watch again.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                configurationChanged()
+                observeConfiguration()
+            }
+        }
+    }
+
+    /// Tools, folders or network settings changed: new jobs and probes use them.
+    func configurationChanged() {
+        paths = settings.paths(basePaths)
+        let engineSettings = Self.engineSettings(tools.toolPaths, paths, settings)
         let engine = engine
-        Task { await engine.update(settings) }
-        probe = ProbeService(tools: tools.toolPaths)
+        Task { await engine.update(engineSettings) }
+        probe = ProbeService(tools: tools.toolPaths, network: settings.network)
     }
 
     // MARK: - Queue
 
     /// Adds a planned job after the duplicate and disk-space checks (SPEC §5).
-    func enqueue(_ request: JobRequest, probe result: ProbeResult?, skipChecks: Bool = false) {
+    func enqueue(_ request: JobRequest, probe result: ProbeResult?, title fallbackTitle: String? = nil, skipChecks: Bool = false) {
         if !skipChecks {
             switch DuplicateCheck.check(request.url, format: request.format, in: jobs) {
             case let .inQueue(id):
@@ -138,7 +160,8 @@ final class AppModel {
         let engine = engine
         Task {
             // A channel's tab title ("… - Videos") is just the channel's name in the queue.
-            let title = result.map { request.kind.isCollection ? FolderNaming.stripTabSuffix($0.title) : $0.title } ?? request.url.absoluteString
+            let title = result.map { request.kind.isCollection ? FolderNaming.stripTabSuffix($0.title) : $0.title }
+                ?? fallbackTitle ?? request.url.absoluteString
             let id = await engine.enqueue(request, title: title,
                                           expectedEntryIDs: entryIDs, thumbnailURL: result?.thumbnailURL)
             highlightedJob = id
@@ -160,6 +183,43 @@ final class AppModel {
         case nil:
             return nil
         }
+    }
+
+    // MARK: - Library
+
+    /// Downloads a finished file's source again with another preset (SPEC §14 Library).
+    func downloadAgain(_ row: LibraryRow, as format: OutputFormat) {
+        guard let job = jobs.first(where: { $0.id == row.jobID }) else { return }
+        // The file remembers its own page (Where from); a channel job's URL would be the whole channel.
+        let source = WhereFroms.get(from: row.file.path)?.first.flatMap(URL.init(string:)) ?? job.request.url
+        let classification = URLClassifier.classify(url: source)
+        var request = JobPlanner.request(for: classification, probe: nil, format: format,
+                                         options: settings.options(for: format.mode), paths: paths)
+        if format.mode == job.request.format.mode { request.destinationFolder = job.request.destinationFolder }
+        enqueue(request, probe: nil, title: row.title, skipChecks: true)
+    }
+
+    /// Removes rows from the Library; the files stay where they are.
+    func forget(_ rows: [LibraryRow]) {
+        let engine = engine
+        let byJob = Dictionary(grouping: rows, by: \.jobID)
+        Task { for (id, rows) in byJob { await engine.forget(files: Set(rows.map(\.file.path)), in: id) } }
+    }
+
+    /// Moves the files to the Trash (recoverable) and removes them from the Library.
+    func trash(_ rows: [LibraryRow]) {
+        var moved: [LibraryRow] = []
+        var problems: [String] = []
+        for row in rows {
+            do {
+                try FileManager.default.trashItem(at: row.file, resultingItemURL: nil)
+                moved.append(row)
+            } catch {
+                problems.append(row.file.lastPathComponent)
+            }
+        }
+        forget(moved)
+        if !problems.isEmpty { alert = .message("Some files couldn't be moved to the Trash", problems.joined(separator: "\n")) }
     }
 
     func pause(_ job: DownloadJob) { let engine = engine; Task { await engine.pause(job.id) } }
@@ -188,6 +248,19 @@ final class AppModel {
             arguments = (try? ArgumentBuilder.arguments(for: job.request, context: context)) ?? []
         }
         return ArgumentBuilder.commandLine(arguments: arguments, tools: tools.toolPaths)
+    }
+
+    /// Settings ▸ Advanced ▸ Reset: every preference back to its default, right away.
+    func resetAllSettings() {
+        settings.reset()
+        field.resetPresets()
+        tools.resetPreferences()
+    }
+
+    /// Settings ▸ Advanced: one log file per job in the list.
+    func openLogsFolder() {
+        try? FileManager.default.createDirectory(at: paths.logs, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(paths.logs)
     }
 
     func copy(_ text: String) {

@@ -35,10 +35,21 @@ final class SmartFieldModel {
     private var detectTask: Task<Void, Never>?
     private var userPickedMode = false
 
+    private static let standardMusicFormat = OutputFormat.m4a
+    private static let standardVideoFormat = OutputFormat.mp4
+
     init() {
         let defaults = UserDefaults.standard
-        musicFormat = OutputFormat(rawValue: defaults.string(forKey: "musicPreset") ?? "") ?? .m4a
-        videoFormat = OutputFormat(rawValue: defaults.string(forKey: "videoPreset") ?? "") ?? .mp4
+        musicFormat = OutputFormat(rawValue: defaults.string(forKey: "musicPreset") ?? "") ?? Self.standardMusicFormat
+        videoFormat = OutputFormat(rawValue: defaults.string(forKey: "videoPreset") ?? "") ?? Self.standardVideoFormat
+    }
+
+    /// Settings ▸ Advanced ▸ Reset: standard presets, and the field's options from the reset settings.
+    func resetPresets() {
+        musicFormat = Self.standardMusicFormat
+        videoFormat = Self.standardVideoFormat
+        options = app?.settings.options(for: mode) ?? DownloadOptions()
+        reprobeIfNeeded()
     }
 
     var format: OutputFormat {
@@ -90,6 +101,7 @@ final class SmartFieldModel {
             let classification = URLClassifier.classify(url: urls[0])
             userPickedMode = false
             mode = ModeRules.mode(for: classification, lastModeForHost: lastMode(for: classification.url))
+            options = app?.settings.options(for: mode) ?? DownloadOptions()
             detection = .probing(classification)
             await probe(classification)
         }
@@ -113,9 +125,11 @@ final class SmartFieldModel {
                 }
                 if decided != mode, case .item = result {
                     mode = decided
+                    options = app.settings.options(for: decided)
                     await probe(classification) // the badge needs the other preset's format
                     return
                 }
+                if decided != mode { options = app.settings.options(for: decided) }
                 mode = decided
             }
             detection = .ready(classification, result)
@@ -140,6 +154,7 @@ final class SmartFieldModel {
     func setMode(_ newMode: MediaMode) {
         guard newMode != mode else { return }
         mode = newMode
+        options = app?.settings.options(for: newMode) ?? DownloadOptions()
         userPickedMode = true
         if case let .ready(classification, _) = detection {
             var modes = UserDefaults.standard.dictionary(forKey: "lastModeForHost") as? [String: String] ?? [:]
@@ -154,6 +169,7 @@ final class SmartFieldModel {
         userPickedMode = true
         guard newMode != mode else { return }
         mode = newMode
+        options = app?.settings.options(for: newMode) ?? DownloadOptions()
         reprobeIfNeeded()
     }
 
@@ -229,6 +245,6 @@ final class SmartFieldModel {
         text = ""
         detection = .idle
         customBaseFolder = nil
-        options = DownloadOptions()
+        options = app?.settings.options(for: mode) ?? DownloadOptions()
     }
 }

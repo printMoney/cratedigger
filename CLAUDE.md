@@ -6,10 +6,10 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Build (clean Release, fails on any error or warning): `scripts/build.sh` · Debug: `scripts/build.sh Debug` · faster: `INCREMENTAL=1 scripts/build.sh Debug`
 - Tests (Swift Testing, `Packages/CratediggerKit`): `scripts/test.sh` · one suite: `scripts/test.sh --filter URLClassifier` · enforce count: `MIN_TESTS=120 scripts/test.sh`
 - Golden argument files (`Tests/…/Fixtures/Golden/`): after an intended recipe change `CRATEDIGGER_RECORD=1 scripts/test.sh --filter Golden`, review the diff, rerun normally.
-- Run the app: `scripts/run.sh [app arguments]` · with a test home: run `build/DerivedData/Build/Products/Debug/Cratedigger.app/Contents/MacOS/Cratedigger` directly with `CRATEDIGGER_HOME=…` (DEBUG flags: `--demo-auto-install`, `--demo-open-settings`)
+- Run the app: `scripts/run.sh [app arguments]` · with a test home: run `build/DerivedData/Build/Products/Debug/Cratedigger.app/Contents/MacOS/Cratedigger` directly with `CRATEDIGGER_HOME=…` (DEBUG flags, see `App/System/DemoOptions.swift`: `--demo-auto-install`, `--demo-open-settings`, `--demo-settings-tab <tab>`, `--demo-paste <text>`, `--demo-mode music|video`, `--demo-download`, `--demo-max <n>`, `--demo-tab <section>`)
 - Tools from the command line: `cdctl tools install|versions|updates|sizes` (honours `CRATEDIGGER_HOME`)
 - Smoke tests (real network): `scripts/smoke.sh` → must print `SMOKE OK`
-- Screenshots: `scripts/screenshots.sh` (captures only our windows via `build/bin/winid` + `screencapture -l`)
+- Screenshots: `scripts/screenshots.sh [names…]` → `docs/screenshots/` (real network, test home `build/home-shots` with tools copied from the smoke home; captures only our windows via `build/bin/winid` + `screencapture -l`). Review every image after a UI change.
 - Release zip: `scripts/release.sh`
 
 ## Project file (Xcode 27.2 JSON format)
@@ -34,6 +34,7 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Offline yt-dlp experiments: `--enable-file-urls` with `file://` media, or `--load-info-json` (playlist fields are dropped there). `cdctl --cover` stands in for the app as the cover hook.
 - Don't read process output with `FileHandle.bytes`: one quiet pipe stalled every other job's reader. `JobRunner.LineReader` (readability handler) is the way.
 - yt-dlp lives in `tools/yt-dlp-versions/<version>/` behind the `tools/yt-dlp` symlink; spawn it via `resolvingSymlinksInPath()` so updates can't kill running jobs.
-- Smoke runs (`scripts/smoke.sh`, ~50 s) use `build/smoke-home`; scenario 4's channel can be overridden with `SMOKE_CHANNEL_URL`.
+- Smoke runs (`scripts/smoke.sh`, ~70 s) use `build/smoke-home` and install pending tool updates first (YouTube changes break older yt-dlp); scenario 4's channel can be overridden with `SMOKE_CHANNEL_URL`. A failing scenario's full yt-dlp output is in `build/smoke-home/Logs/`.
 - Settings/sheet screenshots: `screencapture -l <id>` of a sheet captures the parent window with the sheet; find ids with `build/bin/winid Cratedigger`.
+- A `Form` row's label takes the TextField's font: for a monospaced field use `LabeledContent("Label") { TextField(…).labelsHidden().font(.body.monospaced()) }`.
 - Swift Testing: no `#require` inside another `#require` (macro recursion error); the test count is per test function, not per parameterized case.

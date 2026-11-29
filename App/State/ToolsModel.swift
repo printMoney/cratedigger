@@ -50,6 +50,12 @@ final class ToolsModel {
         didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdateTools") }
     }
 
+    /// Settings ▸ Advanced ▸ Reset: Cratedigger's own tools, updated automatically.
+    func resetPreferences() {
+        if location != .managed { location = .managed }
+        autoUpdate = true
+    }
+
     private(set) var channel: UpdateChannel = .stable
 
     init(manager: ToolManager = ToolManager()) {

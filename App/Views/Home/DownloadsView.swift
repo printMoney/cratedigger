@@ -207,7 +207,8 @@ struct ActionCluster: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
-                .fixedSize()
+                // Shrinks (truncating its label) before the row gets wider than the window.
+                .frame(minWidth: 120, maxWidth: 240)
                 .help("Preset: how the download is converted and tagged")
 
                 Button {
