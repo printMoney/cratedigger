@@ -122,7 +122,7 @@ public actor ProbeService {
         answers[url] = answer
         answerOrder.removeAll { $0 == url }
         answerOrder.append(url)
-        while answerOrder.count > 30 { answers[answerOrder.removeFirst()] = nil }
+        while answerOrder.count > 200 { answers[answerOrder.removeFirst()] = nil }
     }
 
     /// The path yt-dlp will give this single item (the extension may still change when it is
@@ -131,6 +131,8 @@ public actor ProbeService {
         guard !request.kind.isCollection, let answer = answers[request.url.absoluteString] else { return nil }
         var context = context
         context.network = NetworkOptions() // no cookies (Keychain) or proxy just for a name
+        var request = request
+        request.options.sponsorBlock = false // it would ask the SponsorBlock server
         guard var args = try? ArgumentBuilder.arguments(for: request, context: context), let end = args.lastIndex(of: "--") else { return nil }
         let file = FileManager.default.temporaryDirectory.appending(path: "cratedigger-info-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }

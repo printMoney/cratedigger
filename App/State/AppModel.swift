@@ -329,10 +329,10 @@ final class AppModel: SmartFieldHost {
         var ready: [PlannedDownload] = []
         var again: [Intake.Again] = []
         for item in review.again {
-            again.append(Intake.Again(planned: await withFreeName(item.planned, waiting: []).plan, date: item.date))
+            again.append(Intake.Again(planned: await whatItReplaces(item.planned).plan, date: item.date))
         }
         for plan in review.ready {
-            let (checked, existing) = await withFreeName(plan, waiting: ready)
+            let (checked, existing) = await whatItReplaces(plan)
             if let existing {
                 again.append(Intake.Again(planned: checked, date: Self.modificationDate(of: existing) ?? .now))
             } else {
@@ -387,25 +387,15 @@ final class AppModel: SmartFieldHost {
         }
     }
 
-    /// A single download gets a name of its own; the file it would replace is returned with it.
-    private func withFreeName(_ plan: PlannedDownload, waiting: [PlannedDownload]) async -> (plan: PlannedDownload, existing: String?) {
-        var plan = plan
+    /// A single download whose very file is already there would replace it: asked first.
+    private func whatItReplaces(_ plan: PlannedDownload) async -> (plan: PlannedDownload, existing: String?) {
         guard !plan.request.kind.isCollection, plan.request.fileName == nil, case let .item(item)? = plan.probe,
-              let predicted = await probeService.predictedFile(for: plan.request, context: buildContext) else { return (plan, nil) }
-        let queued = waiting.map { DownloadJob(request: $0.request, title: $0.title) }
-        let path = predicted as NSString
-        let folder = path.deletingLastPathComponent
-        switch NameCheck.check(plan.request, predicted: predicted, itemID: item.id, page: item.webpageURL?.absoluteString, jobs: jobs + queued) {
-        case .free:
-            plan.request.expectedFile = path.deletingPathExtension
-        case let .use(name):
-            plan.request.fileName = name
-            plan.request.expectedFile = folder + "/" + name
-        case let .existing(file):
-            plan.request.replaces = file
-            return (plan, file)
-        }
-        return (plan, nil)
+              let predicted = await probeService.predictedFile(for: plan.request, context: buildContext),
+              let file = NameCheck.sameDownload(plan.request, predicted: predicted, itemID: item.id, page: item.webpageURL?.absoluteString, jobs: jobs)
+        else { return (plan, nil) }
+        var plan = plan
+        plan.request.replaces = file
+        return (plan, file)
     }
 
     private static func modificationDate(of path: String) -> Date? {
@@ -421,12 +411,14 @@ final class AppModel: SmartFieldHost {
     }
 
     private func downloadAgain(_ item: FinishedItem, in job: DownloadJob, title: String, as format: OutputFormat) {
-        guard let request = Redownload.request(for: item, in: job, as: format, options: settings.options(for: format.mode), jobs: jobs) else {
-            say("Can't download this again", "The link this file came from isn't known any more.")
-            return
-        }
         Task {
-            if case let .inQueue(id) = DuplicateCheck.check(request.url, format: format, in: jobs) {
+            var item = item
+            if item.tags == nil { item.tags = try? await MediaInfo.inspect(URL(filePath: item.filepath), ffprobe: tools.toolPaths.ffprobe)?.tags }
+            guard let request = Redownload.request(for: item, in: job, as: format, options: settings.options(for: format.mode)) else {
+                say("Can't download this again", "The link this file came from isn't known any more.")
+                return
+            }
+            if let id = Redownload.queued(request, in: jobs) {
                 selection = .downloads
                 highlightedJob = id
                 return
@@ -571,8 +563,7 @@ final class AppModel: SmartFieldHost {
         case .chooseAnotherFolder:
             guard let folder = chooseFolder() else { return false }
             if let job {
-                let path = folder.path
-                Task { await engine.retry(job.id) { $0.destinationFolder = path } }
+                Task { await engine.retry(job.id, in: folder) }
             } else {
                 field.customBaseFolder = folder
             }

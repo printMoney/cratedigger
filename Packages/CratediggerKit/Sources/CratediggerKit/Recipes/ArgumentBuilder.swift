@@ -61,8 +61,12 @@ public struct JobRequest: Sendable, Hashable, Codable {
     public var fileName: String?
     /// "Download again": the new file takes this one's place once it is complete.
     public var replaces: String?
-    /// Folder and name (no extension) the file will get, as yt-dlp predicted it.
-    public var expectedFile: String?
+    /// Only this item of the page (a page can hold several).
+    public var onlyID: String?
+    /// Items an earlier run of the same job finished (only for jobs without an archive).
+    public var skipIDs: [String]?
+    /// Album, album artist and track number an item keeps when it is downloaded again on its own.
+    public var literalTags: [String: String]?
 
     public init(url: URL, kind: LinkKind, site: Site, format: OutputFormat, options: DownloadOptions = DownloadOptions(),
                 destinationFolder: String, itemCount: Int? = nil, explicitNumber: Int? = nil, explicitDigits: Int? = nil,
@@ -90,6 +94,16 @@ public struct JobRequest: Sendable, Hashable, Codable {
         case .releases?, .playlists?, .podcasts?: true
         default: false
         }
+    }
+
+    /// The same download into another folder. Lists keep a sub-folder of their own, and
+    /// nothing over there is replaced.
+    public func moved(to folder: URL) -> JobRequest {
+        var request = self
+        let own = URL(filePath: destinationFolder).lastPathComponent
+        request.destinationFolder = (kind.isCollection ? folder.appending(path: own, directoryHint: .isDirectory) : folder).path
+        request.replaces = nil
+        return request
     }
 
     public var archiveFile: String {
@@ -151,6 +165,7 @@ public enum ArgumentBuilder {
         if request.format.mode == .music {
             args += coverArguments(options.cover, context: context)
             args += musicTagArguments(request, numbering: numbering)
+            args += literalTagArguments(request.literalTags ?? [:])
             if options.sponsorBlock { args += ["--sponsorblock-remove", "music_offtopic"] }
         } else {
             args += ["--embed-thumbnail", "--convert-thumbnails", "jpg", "--embed-metadata"]
@@ -165,8 +180,12 @@ public enum ArgumentBuilder {
             if options.sponsorBlock { args += ["--sponsorblock-mark", "all"] }
         }
 
+        var filters = request.kind.isCollection || search != nil ? MatchFilters.expressions(for: options.filters, listOfLists: request.isListOfLists) : []
+        if !request.kind.isCollection, let items = MatchFilters.items(only: request.onlyID, skipping: request.skipIDs ?? []) {
+            filters = filters.isEmpty ? [items] : filters.map { $0 + "&" + items }
+        }
+        for filter in filters { args += ["--match-filters", filter] }
         if request.kind.isCollection || search != nil {
-            for filter in MatchFilters.expressions(for: options.filters, listOfLists: request.isListOfLists) { args += ["--match-filters", filter] }
             if let max = options.filters.maxDownloads, max > 0 { args += ["--max-downloads", String(max)] }
         }
         // Pace follows what will actually download: 3 of a 5,000-video channel is a small job.
@@ -180,6 +199,19 @@ public enum ArgumentBuilder {
             do { args += try ShellQuote.split(extra) } catch { throw .invalidExtraArguments }
         }
         args += ["--", search ?? request.url.absoluteString]
+        return args
+    }
+
+    /// Fixed values for tags. A bare word in `--parse-metadata` would be read as a field name,
+    /// so text goes through a replacement of the whole (first filled) field.
+    static func literalTagArguments(_ tags: [String: String]) -> [String] {
+        var args: [String] = []
+        for (tag, field) in [("album", "album"), ("album_artist", "album_artist")] {
+            guard let value = tags[tag]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { continue }
+            args += ["--parse-metadata", "title:%(\(field))s", "--replace-in-metadata", field, "(?s)^.*$", value.replacingOccurrences(of: "\\", with: "\\\\")]
+        }
+        // "243" or "243/243".
+        if let track = tags["track"]?.prefix(while: \.isNumber), !track.isEmpty { args += ["--parse-metadata", "\(track):%(track_number)s"] }
         return args
     }
 

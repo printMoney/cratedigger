@@ -180,6 +180,27 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
   - [x] Settings ▸ General ▸ Open at login on/off
 - **Resume here next session:** the M5 review (SPEC §0.5; not reviewed yet: everything after b9733cf, so also the M4 review fixes), then M6.
 
+#### M5 review (2026-11-30, frozen b8557fa) — in progress
+Fixed, with tests in `ReviewM5Tests.swift` (273 tests green, Debug build clean; smoke, real-network checks and Release build still to do):
+- [x] 1 A second preset or the user's own files with the same name were converted/deleted by yt-dlp → unique working names, Cratedigger gives the final, free name (`Library/Placement.swift`; jobs with `--exec` keep yt-dlp's names)
+- [x] 2 Download Again could replace a file with another item of the same page → `onlyID`; a single job that ends without any item is failed
+- [x] 3 "Choose Another Folder…" skipped the checks → `JobRequest.moved(to:)`, `engine.retry(_:in:)` (own sub-folder, archive entries come along)
+- [x] 4 Name check failed open → no longer needed for safety; only asks before replacing
+- [x] 11 Download Again lost album, album artist, track → `literalTags` (to verify with real yt-dlp)
+
+To do (findings 5–10, 12–15):
+- [ ] 5 Retry of lists: only failure IDs that are in `expectedEntryIDs`, never for lists of lists or cancelled lists, else the whole list; keep `retryIDs` until a run really ended (pause, quit, automatic retry); keep failures until their item is done; never clear them when no item was seen
+- [ ] 6 A list that dies half-way (killed, traceback, disk full, tool or permission errors, bot check) is reported done → `.failed` with its message; diagnosis button for partly done lists too (`QueueListView.help`)
+- [ ] 7 Bandcamp discographies: entries without an id are dropped in `EntryCollector.accept` → id = url, picks by URL (`url~=` / `playlist_webpage_url~=`); check with https://c418.bandcamp.com/music
+- [ ] 8 Return right after pasting downloads the previous link and clears the new one → `detectedText` + `pendingDownload`
+- [ ] 9 Hide/Hide Others removes the Dock icon → no policy change while `NSApp.isHidden`
+- [ ] 10 Quitting is refused while a sheet or question is open → `preventsApplicationTerminationWhenModal = false`
+- [ ] 12 Title request failed → list goes into a folder "videos": try the head once more, then fail
+- [ ] 13 Menu bar/hotkey lose links silently → queue quick adds, show the result in the panel, sound without notifications
+- [ ] 14 Two copies can share one home → lock file; `scripts/run.sh` with a test home
+- [ ] 15 Minor: ✕ during "Adding…" cancels; `ProcessHandle.forceStop` before the pid; notification Retry only if possible; redaction gaps; InputCheck ("1,500K", "Mbps", IPv6, `socks://`); Show in Finder with many folders; `Notifier.tell` never asks for permission; CommitField takes Reset while focused; tool repair waits for a running update, Homebrew advice for Deno
+- [ ] Then: `scripts/test.sh`, Release build (close the user's idle app first), smoke 33/33 plus a "second preset keeps the first file" check, screenshots, CLAUDE.md gotchas
+
 ### M6 Polish — proof: before/after screenshots
 - [ ] Liquid Glass review (glass only on floating controls, no glass on content or glass-on-glass)
 - [ ] Accessibility: VoiceOver labels, keyboard navigation, `.help()` tooltips

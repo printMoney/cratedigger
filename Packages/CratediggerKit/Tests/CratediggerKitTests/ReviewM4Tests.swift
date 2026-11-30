@@ -82,7 +82,10 @@ struct ReviewM4FileTests {
         let paths = try freshPaths()
         let engine = DownloadEngine(settings: settings(fake, paths))
         await engine.restore([try job(finished: [item(fake.folder.appending(path: "song.m4a").path, id: "first000000")])])
-        let id = await engine.enqueue(singleRequest(paths), title: "Song")
+        // Jobs with commands of their own keep yt-dlp's names.
+        var request = singleRequest(paths)
+        request.options.extraArguments = "--exec 'echo {}'"
+        let id = await engine.enqueue(request, title: "Song")
         let result = try #require(await engine.waitForCompletion(of: id))
         #expect(result.finished.isEmpty)
         #expect(result.failures.first?.diagnosis.message.contains("already belongs to") == true)
@@ -92,20 +95,22 @@ struct ReviewM4FileTests {
         let page = "https://www.youtube.com/watch?v=abcdefghijk"
         let aac = item("/m/243 - A - B.m4a", page: page)
         let owner = try job("https://www.youtube.com/@x/videos", kind: .channel, finished: [aac])
-        let disk = NameCheck.Files(exists: { ["/m/243 - A - B.m4a"].contains($0) }, whereFrom: { _ in [] })
+        let disk = FileLookup(exists: { ["/m/243 - A - B.m4a"].contains($0) }, whereFrom: { _ in [] })
         let options = DownloadOptions()
-        let same = try #require(Redownload.request(for: aac, in: owner, as: .m4a, options: options, jobs: [owner], files: disk))
-        #expect(same.replaces == "/m/243 - A - B.m4a" && same.fileName == nil && same.kind == .single && same.url.absoluteString == page)
-        let alac = try #require(Redownload.request(for: aac, in: owner, as: .lossless, options: options, jobs: [owner], files: disk))
-        #expect(alac.fileName == "243 - A - B (ALAC)" && alac.replaces == nil)
-        let mp3 = try #require(Redownload.request(for: aac, in: owner, as: .mp3, options: options, jobs: [owner], files: disk))
-        #expect(mp3.fileName == "243 - A - B" && mp3.replaces == nil && mp3.destinationFolder == "/m")
+        let same = try #require(Redownload.request(for: aac, in: owner, as: .m4a, options: options, files: disk))
+        #expect(same.replaces == "/m/243 - A - B.m4a" && same.fileName == "243 - A - B" && same.kind == .single && same.url.absoluteString == page)
+        // Another preset never replaces it, even with the same extension.
+        for format in [OutputFormat.lossless, .mp3, .originalAudio] {
+            let other = try #require(Redownload.request(for: aac, in: owner, as: format, options: options, files: disk))
+            #expect(other.fileName == "243 - A - B" && other.replaces == nil && other.destinationFolder == "/m")
+        }
         // Moved or deleted: the same name is free again.
-        let gone = NameCheck.Files(exists: { _ in false }, whereFrom: { _ in [] })
-        #expect(Redownload.request(for: aac, in: owner, as: .m4a, options: options, jobs: [owner], files: gone)?.fileName == "243 - A - B")
+        let gone = FileLookup(exists: { _ in false }, whereFrom: { _ in [] })
+        let missing = try #require(Redownload.request(for: aac, in: owner, as: .m4a, options: options, files: gone))
+        #expect(missing.fileName == "243 - A - B" && missing.replaces == nil)
         // Its name is used literally.
         let odd = item("/m/100% - %(title)s.m4a", page: page)
-        let request = try #require(Redownload.request(for: odd, in: owner, as: .mp3, options: options, jobs: [owner], files: gone))
+        let request = try #require(Redownload.request(for: odd, in: owner, as: .mp3, options: options, files: gone))
         let context = BuildContext(tools: ToolPaths(ytDlp: "y", ffmpeg: "f", ffprobe: "p", deno: "d"), coverHookExecutable: "c", tempFolder: "/t")
         let arguments = try ArgumentBuilder.arguments(for: request, context: context)
         let output = try #require(arguments.firstIndex(of: "-o"))
@@ -117,7 +122,7 @@ struct ReviewM4FileTests {
 
     @Test func downloadAgainNeverFallsBackToTheWholeChannel() throws {
         let channel = try job("https://www.youtube.com/@x/videos", kind: .channel)
-        func files(_ from: [String]) -> NameCheck.Files { NameCheck.Files(exists: { _ in false }, whereFrom: { _ in from }) }
+        func files(_ from: [String]) -> FileLookup { FileLookup(exists: { _ in false }, whereFrom: { _ in from }) }
         let noID = item("/m/a.m4a", id: "not-a-video-id")
         #expect(noID.redownloadURL(in: channel, files: files([])) == nil)
         #expect(noID.redownloadURL(in: channel, files: files(["https://www.youtube.com/@x/videos"])) == nil)
@@ -128,31 +133,26 @@ struct ReviewM4FileTests {
 
     // MARK: 1 name clashes
 
-    @Test func nameClashesAreResolvedBeforeDownloading() throws {
+    @Test func onlyTheVerySameDownloadMayReplaceAFile() throws {
         let url = try #require(URL(string: "https://www.youtube.com/watch?v=newvideo000"))
         let request = JobRequest(url: url, kind: .single, site: .youtube, format: .m4a, destinationFolder: "/m")
-        func check(_ existing: Set<String>, jobs: [DownloadJob] = [], from: [String: [String]] = [:], request: JobRequest) -> NameCheck.Verdict {
-            NameCheck.check(request, predicted: "/m/A - Song.webm", itemID: "newvideo000", page: url.absoluteString, jobs: jobs,
-                            files: NameCheck.Files(exists: { existing.contains($0) }, whereFrom: { from[$0] ?? [] }))
+        func same(_ existing: Set<String>, jobs: [DownloadJob] = [], from: [String: [String]] = [:], _ request: JobRequest) -> String? {
+            NameCheck.sameDownload(request, predicted: "/m/A - Song.webm", itemID: "newvideo000", page: url.absoluteString, jobs: jobs,
+                                   files: FileLookup(exists: { existing.contains($0) }, whereFrom: { from[$0] ?? [] }))
         }
-        #expect(check([], request: request) == .free)
-        #expect(check(["/m/A - Song.mp4", "/m/A - Song.opus"], request: request) == .free) // other extensions don't clash
-        // A different video, or a file nobody knows: keep both.
+        #expect(same([], request) == nil)
+        #expect(same(["/m/A - Song.mp4", "/m/A - Song.opus"], request) == nil) // another preset's extensions
+        // A different video, or a file nobody knows: kept.
         let other = try job(finished: [item("/m/A - Song.m4a", id: "othervideo0")])
-        #expect(check(["/m/A - Song.m4a"], jobs: [other], request: request) == .use("A - Song [newvideo000]"))
-        #expect(check(["/m/A - Song.m4a"], request: request) == .use("A - Song [newvideo000]"))
-        #expect(check(["/m/A - Song.m4a", "/m/A - Song [newvideo000].m4a"], request: request) == .use("A - Song (2)"))
-        // The same video: ask; with another preset: a name of its own.
-        #expect(check(["/m/A - Song.m4a"], from: ["/m/A - Song.m4a": [url.absoluteString]], request: request) == .existing(file: "/m/A - Song.m4a"))
+        #expect(same(["/m/A - Song.m4a"], jobs: [other], request) == nil)
+        #expect(same(["/m/A - Song.m4a"], request) == nil)
+        // The same video: ask; with another preset: kept.
+        #expect(same(["/m/A - Song.m4a"], from: ["/m/A - Song.m4a": [url.absoluteString]], request) == "/m/A - Song.m4a")
         let mine = try job(finished: [item("/m/A - Song.m4a", id: "newvideo000")])
-        #expect(check(["/m/A - Song.m4a"], jobs: [mine], request: request) == .existing(file: "/m/A - Song.m4a"))
+        #expect(same(["/m/A - Song.m4a"], jobs: [mine], request) == "/m/A - Song.m4a")
         var lossless = request
         lossless.format = .lossless
-        #expect(check(["/m/A - Song.m4a"], jobs: [mine], request: lossless) == .use("A - Song (ALAC)"))
-        // Another download in the queue will get this name.
-        var waiting = try job(state: .queued)
-        waiting.request.expectedFile = "/m/a - song"
-        #expect(check([], jobs: [waiting], request: request) == .use("A - Song [newvideo000]"))
+        #expect(same(["/m/A - Song.m4a"], jobs: [mine], lossless) == nil)
     }
 
     @Test func theProbeKnowsTheFileNameWithoutTheNetwork() async throws {

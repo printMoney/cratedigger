@@ -35,6 +35,14 @@ public enum MatchFilters {
         return parts.isEmpty ? nil : parts.joined(separator: "&")
     }
 
+    /// One item of a page, and not what an earlier run finished.
+    static func items(only: String?, skipping: [String]) -> String? {
+        var parts: [String] = []
+        if let only { parts.append("id~=" + quoted("^\(regexEscape(only))$")) }
+        if !skipping.isEmpty { parts.append("id!~=" + quoted("^(\(skipping.map(regexEscape).joined(separator: "|")))$")) }
+        return parts.isEmpty ? nil : parts.joined(separator: "&")
+    }
+
     static func isDate(_ text: String) -> Bool {
         text.count == 8 && text.allSatisfy(\.isNumber)
     }

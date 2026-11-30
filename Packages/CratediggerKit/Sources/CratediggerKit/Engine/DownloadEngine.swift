@@ -21,6 +21,8 @@ public struct FinishedItem: Sendable, Equatable, Codable, Identifiable {
     /// From the finished file's tags (nil until read).
     public var artist: String?
     public var tagTitle: String?
+    /// Album, album artist and track number, for downloading this item again on its own.
+    public var tags: [String: String]?
 }
 
 /// An item that failed inside a playlist or channel job.
@@ -345,6 +347,19 @@ public actor DownloadEngine {
         if relaxedFormat { jobs[id]?.relaxedFormat = true }
     }
 
+    /// Tries again in another folder, without downloading again what this job already has.
+    public func retry(_ id: UUID, in folder: URL) {
+        guard var job = jobs[id], running[id] == nil else { return }
+        let old = job.request
+        job.request = old.moved(to: folder)
+        if job.request.usesArchive, job.request.archiveFile != old.archiveFile {
+            let here = Set(job.finished.filter { FileManager.default.fileExists(atPath: $0.filepath) }.map(\.id))
+            ArchiveFile.copy(from: old.archiveFile, to: job.request.archiveFile, where: here.contains)
+        }
+        jobs[id] = job
+        retry(id)
+    }
+
     /// Waits, then continues at Gentle pace (rate limits).
     public func retryGently(_ id: UUID, after minutes: Int) {
         guard var job = jobs[id], running[id] == nil else { return }
@@ -490,7 +505,7 @@ public actor DownloadEngine {
         }
         let arguments: [String]
         do {
-            arguments = try builtArguments(for: job)
+            arguments = try runArguments(for: job)
             job.arguments = ArgumentBuilder.redacted(arguments)
         } catch {
             let reason = error == .invalidExtraArguments
@@ -502,6 +517,7 @@ public actor DownloadEngine {
         }
         try? FileManager.default.createDirectory(atPath: job.request.destinationFolder, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        Placement.removeTornCopies(in: job.request.destinationFolder, partial: temp, marker: Placement.marker(for: id))
         if let expected = job.expectedEntryIDs, job.request.usesArchive {
             // What the archive had before this job: its own downloads don't count.
             let own = Set(job.finished.map(\.id))
@@ -546,10 +562,19 @@ public actor DownloadEngine {
         } else if let max = request.options.filters.maxDownloads, max > 0, !job.finished.isEmpty {
             request.options.filters.maxDownloads = Swift.max(1, max - job.finished.count)
         }
-        // A replacement is downloaded next to the old file and takes its place at the end.
-        if let old = request.replaces { request.fileName = Self.replacementName(for: old, job: job.id) }
         let built = try ArgumentBuilder.arguments(for: request, context: context)
         return job.relaxedFormat == true ? ArgumentBuilder.relaxingFormat(built) ?? built : built
+    }
+
+    /// What really runs: the same command under a working name of its own (`Placement`).
+    private func runArguments(for job: DownloadJob) throws(ArgumentBuilderError) -> [String] {
+        guard Placement.applies(to: job.request) else { return try builtArguments(for: job) }
+        var job = job
+        // yt-dlp can't see what an earlier run finished: it has its final name by now.
+        if !job.request.usesArchive {
+            job.request.skipIDs = job.finished.filter { FileManager.default.fileExists(atPath: $0.filepath) }.map(\.id)
+        }
+        return Placement.working(try builtArguments(for: job), job: job.id)
     }
 
     /// What a run of this job would use right now, with the current network settings ("Copy Command").
@@ -568,9 +593,7 @@ public actor DownloadEngine {
         case let .item(item):
             let number = item.playlistIndex.map { "\($0)\(item.entryCount.map { " of \($0)" } ?? ""): " } ?? ""
             logs[id, default: JobLog()].append("[item] \(number)\(item.title ?? "?") (\(item.id ?? "?"))")
-        case let .done(done):
-            logs[id, default: JobLog()].append("[done] \(done.filepath ?? "?")")
-        case .progress, .postprocess:
+        case .progress, .postprocess, .done:
             break
         }
         guard var job = jobs[id] else { return }
@@ -609,12 +632,12 @@ public actor DownloadEngine {
             let format = ArgumentBuilder.effectiveFormat(for: job.request)
             let verdict = done.quality(for: format)
             var filepath = done.filepath ?? ""
-            if let old = job.request.replaces, !filepath.isEmpty {
-                filepath = Self.takePlace(of: old, with: filepath, temporaryName: Self.replacementName(for: old, job: id))
-            }
+            if !filepath.isEmpty { filepath = place(filepath, itemID: done.id, page: itemSource[id], of: job) }
+            logs[id, default: JobLog()].append("[done] \(filepath.isEmpty ? "?" : filepath)")
             job.fraction = nil
             job.activity = nil
-            if !sawProgress.contains(id), let itemID = done.id, let owner = otherOwner(of: filepath, than: itemID, format: job.request.format, replacing: job.request.replaces) {
+            if !Placement.applies(to: job.request), !sawProgress.contains(id), let itemID = done.id,
+               let owner = otherOwner(of: filepath, than: itemID, format: job.request.format) {
                 // yt-dlp found a file with this name and kept it: nothing new was downloaded.
                 job.failures.append(ItemFailure(itemID: itemID, diagnosis: Diagnosis(
                     kind: .other, line: "ERROR: “\(URL(filePath: filepath).lastPathComponent)” already belongs to “\(owner)”. Turn on “Add the video ID” to keep both.")))
@@ -634,7 +657,7 @@ public actor DownloadEngine {
                 let ffprobe = settings.tools.ffprobe
                 Task {
                     guard let tags = try? await MediaInfo.inspect(URL(filePath: path), ffprobe: ffprobe)?.tags else { return }
-                    self.setTags(artist: tags["artist"], title: tags["title"], item: item.id, filepath: path, in: id)
+                    self.setTags(tags, item: item.id, filepath: path, in: id)
                 }
                 // QuickTime never plays MKV, so only the MP4 preset is checked.
                 if format == .mp4 {
@@ -667,8 +690,8 @@ public actor DownloadEngine {
     }
 
     /// The title of a different download that already owns this file.
-    private func otherOwner(of filepath: String, than itemID: String, format: OutputFormat, replacing: String?) -> String? {
-        guard !filepath.isEmpty, filepath != replacing else { return nil }
+    private func otherOwner(of filepath: String, than itemID: String, format: OutputFormat) -> String? {
+        guard !filepath.isEmpty else { return nil }
         for job in jobs.values {
             if let item = job.finished.first(where: { $0.filepath == filepath }), item.id != itemID || job.request.format != format {
                 return item.title
@@ -677,35 +700,36 @@ public actor DownloadEngine {
         return nil
     }
 
-    /// "Song ~1A2B3C4D": what a replacement is called while it is downloaded.
-    static func replacementName(for old: String, job id: UUID) -> String {
-        var base = URL(filePath: old).deletingPathExtension().lastPathComponent
-        while base.utf8.count > 200 { base.removeLast() }
-        return "\(base) ~\(id.uuidString.prefix(8))"
+    /// The finished file's final place (see `Placement`).
+    private func place(_ file: String, itemID: String?, page: String?, of job: DownloadJob) -> String {
+        // A page with several items: only the one that was asked for may replace the old file.
+        let replacing = job.request.onlyID == nil || job.request.onlyID == itemID ? job.request.replaces : nil
+        return Placement.place(file, marker: Placement.marker(for: job.id), replacing: replacing) { taken in
+            var endings: [String] = []
+            // The same item as another preset: say which one this is.
+            let owner = self.jobs.values.first { $0.finished.contains { $0.filepath == taken } }
+            if let owner, let item = owner.finished.first(where: { $0.filepath == taken }), owner.request.format != job.request.format,
+               item.id == itemID || (page != nil && item.page == page) {
+                endings.append(" (\(job.request.format.nameLabel(job.request.options)))")
+            }
+            if let itemID, !itemID.isEmpty, itemID.count <= 40 { endings.append(" [\(itemID.replacingOccurrences(of: "/", with: "⧸"))]") }
+            return endings
+        }
     }
 
-    /// The finished replacement (and its cover or subtitle files) takes the old file's
-    /// place. Until this moment the old file was untouched. Returns the final path.
-    static func takePlace(of old: String, with new: String, temporaryName: String) -> String {
-        let files = FileManager.default
-        let oldBase = URL(filePath: old).deletingPathExtension().lastPathComponent
-        let folder = URL(filePath: new).deletingLastPathComponent()
-        var final = new
-        for name in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(temporaryName + ".") {
-            let source = folder.appending(path: name)
-            let target = folder.appending(path: oldBase + name.dropFirst(temporaryName.count))
-            do {
-                if files.fileExists(atPath: target.path) {
-                    _ = try files.replaceItemAt(target, withItemAt: source, options: .usingNewMetadataOnly)
-                } else {
-                    try files.moveItem(at: source, to: target)
-                }
-                if source.path == new { final = target.path }
-            } catch {
-                continue // keeps its own name: nothing is lost
-            }
+    /// A list's finished files that a killed run left under their working names: the archive
+    /// keeps yt-dlp from downloading them again, so this is what gives them their names.
+    private func adoptLeftovers(in job: inout DownloadJob) {
+        guard job.request.usesArchive, Placement.applies(to: job.request) else { return }
+        let left = Placement.leftovers(in: job.request.destinationFolder, marker: Placement.marker(for: job.id),
+                                       ids: ArchiveFile.ids(in: job.request.archiveFile), nested: job.request.kind == .artistReleases)
+        for (file, itemID) in left {
+            let path = place(file, itemID: itemID, page: nil, of: job)
+            guard path != file else { continue }
+            let name = URL(filePath: path)
+            job.finished.append(FinishedItem(id: itemID, title: name.deletingPathExtension().lastPathComponent, filepath: path,
+                                             ext: name.pathExtension, isReencode: false, size: Self.size(of: path), finishedAt: now()))
         }
-        return final
     }
 
     private func setPlayable(_ playable: Bool, item: String, filepath: String, in id: UUID) {
@@ -714,10 +738,11 @@ public actor DownloadEngine {
         store(job, force: true)
     }
 
-    private func setTags(artist: String?, title: String?, item: String, filepath: String, in id: UUID) {
+    private func setTags(_ tags: [String: String], item: String, filepath: String, in id: UUID) {
         guard var job = jobs[id], let index = job.finished.firstIndex(where: { $0.id == item && $0.filepath == filepath }) else { return }
-        job.finished[index].artist = artist
-        job.finished[index].tagTitle = title
+        job.finished[index].artist = tags["artist"]
+        job.finished[index].tagTitle = tags["title"]
+        job.finished[index].tags = tags.filter { ["album", "album_artist", "track"].contains($0.key) }
         store(job, force: true)
     }
 
@@ -738,6 +763,7 @@ public actor DownloadEngine {
             return
         }
         guard var job = jobs[id] else { return }
+        adoptLeftovers(in: &job)
         job.retryIDs = nil
         job.fraction = nil
         job.speed = nil
@@ -767,6 +793,11 @@ public actor DownloadEngine {
                 // yt-dlp ends "successfully" on an empty list (e.g. a "Topic" channel's uploads).
                 job.state = .failed
                 job.diagnosis = Diagnosis(kind: .other, line: "ERROR: Nothing to download: this list is empty.")
+            } else if !job.request.usesArchive, !sawItems.contains(id), job.finished.isEmpty, job.skipped == 0, job.failures.isEmpty {
+                job.state = .failed
+                job.diagnosis = Diagnosis(kind: .other, line: job.request.onlyID == nil
+                    ? "ERROR: Nothing to download: nothing on this page matches."
+                    : "ERROR: Nothing to download: this page doesn't offer this item any more.")
             } else {
                 job.state = .done
                 job.diagnosis = job.failures.isEmpty ? nil : ErrorInterpreter.diagnose(lines: lines)
@@ -883,6 +914,19 @@ public enum ArchiveFile {
         return Set(text.split(whereSeparator: \.isNewline).compactMap { line in
             line.split(separator: " ", maxSplits: 1).last.map(String.init)
         })
+    }
+
+    /// Adds another archive's entries, keeping what is there.
+    static func copy(from old: String, to new: String, where isWanted: (String) -> Bool) {
+        let known = ids(in: new)
+        let lines = ((try? String(contentsOfFile: old, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline).filter { line in
+            line.split(separator: " ", maxSplits: 1).last.map { isWanted(String($0)) && !known.contains(String($0)) } ?? false
+        }
+        guard !lines.isEmpty else { return }
+        let existing = (try? String(contentsOfFile: new, encoding: .utf8)) ?? ""
+        let text = existing + (existing.isEmpty || existing.hasSuffix("\n") ? "" : "\n") + lines.joined(separator: "\n") + "\n"
+        try? FileManager.default.createDirectory(atPath: (new as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try? Data(text.utf8).write(to: URL(filePath: new), options: .atomic)
     }
 
     public static func count(of ids: [String], in path: String) -> Int {
