@@ -171,14 +171,14 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - Evidence (2026-11-30): `TESTS OK (258 tests)`, Release build 0 warnings, `SMOKE OK`; in a throwaway copy with a test home: close → accessory policy, no window, still running; reopen from the menu and from Dock/Finder; a question brings the window; settings reach the engine without a window; quick add without a window; two running downloads → Quit: exit in seconds, 0 leftover processes, jobs saved as paused + interrupted, `.part` files kept; relaunch → "Continue 2 unfinished downloads?" → both finished. A first version of quitting deadlocked (main-actor work awaited while the main thread waits): fixed. Icons and Dock tile rendered and looked at.
 - Found on the way: rows said "Processing cover…" during the whole download (the cover step comes before it); now "Downloading 3 of 3 · 21,2 MB/s · 1 s left".
 - Found by the user (2026-11-30): after closing the window the welcome screen never came back (one flag meant both "tools missing" and "on screen"; reproduced and fixed, checked twice in a throwaway copy with a real install while the window was closed); opening the app showed no window when it was closed before quitting (fixed); choosing the Homebrew tools gave no hint that they are older (Homebrew's yt-dlp was the version YouTube broke) → question with the facts, way back from errors and Settings. Two Cratediggers in Spotlight: Debug builds moved to `build/Debug.noindex`.
-- Manual checklist (needs real clicks and keys; to be ticked by the user):
-  - [ ] menu bar icon → panel opens; with a copied link it says "Link in the clipboard"; Download as M4A works
-  - [ ] ⌃⌥⌘D in another app with a copied link → "Download added" (macOS may ask once about the clipboard)
-  - [ ] first finished download → macOS asks about notifications; Show in Finder works
-  - [ ] closing the window: Dock icon goes, menu bar icon stays; badge and bar while downloading
-  - [ ] Quit during a download asks; next launch offers to continue
-  - [ ] Settings ▸ General ▸ Open at login on/off
-- **Resume here next session:** the checklist above, the M5 review (SPEC §0.5), then M6.
+- Manual checklist, all confirmed by the user with the Release app (2026-11-30):
+  - [x] menu bar icon → panel opens; with a copied link it says "Link in the clipboard"; Download as M4A works
+  - [x] ⌃⌥⌘D in another app with a copied link → "Download added" (macOS may ask once about the clipboard)
+  - [x] first finished download → macOS asks about notifications; Show in Finder works
+  - [x] closing the window: Dock icon goes, menu bar icon stays; badge and bar while downloading
+  - [x] Quit during a download asks; next launch offers to continue
+  - [x] Settings ▸ General ▸ Open at login on/off
+- **Resume here next session:** the M5 review (SPEC §0.5; not reviewed yet: everything after b9733cf, so also the M4 review fixes), then M6.
 
 ### M6 Polish — proof: before/after screenshots
 - [ ] Liquid Glass review (glass only on floating controls, no glass on content or glass-on-glass)
@@ -216,8 +216,8 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 | [x] 5 | Channel archive: chronological numbering, archive file, filters, item picker | M1, M3, M4 | Numbering, archive and re-check proven in smoke 4 (M3); "stop after 3" in a real download from the window, item picker clicked through (None, All, ticks, Newest N), album picks verified on a real Releases tab (M4) |
 | [x] 6 | Cover hook and tag rules | M1, M3 | CoverProcessor fixtures; smoke 1–4: square covers, title/artist tags, comment = source URL, track numbers 243/242/241 (M3) |
 | [x] 7 | Error interpreter | M1, M3, M4 (buttons) | Every §13 row + "Not found" + "No Videos tab" tested (42 sample lines, incl. real smoke lines); smoke 6 shows the friendly error (M3) |
-| [~] 8 | Menu bar extra, clipboard card, global hotkey | M5 | Built, checked in-process and by screenshot (`menu-bar-panel.png`, `settings-general.png`); real click and key press on the manual checklist |
-| [~] 9 | Library, Settings, notifications, Dock badge, keep-awake | M4, M5 | Library and Settings (M4 screenshots and tests); keep-awake in the engine (M3); Dock badge and progress, notification logic tested (M5); a real notification on the manual checklist |
+| [x] 8 | Menu bar extra, clipboard card, global hotkey | M5 | Checked in-process and by screenshot (`menu-bar-panel.png`, `settings-general.png`); real click and key press confirmed by the user (checklist, M5) |
+| [x] 9 | Library, Settings, notifications, Dock badge, keep-awake | M4, M5 | Library and Settings (M4 screenshots and tests); keep-awake in the engine (M3); Dock badge and progress, notification logic tested, real notifications and Dock confirmed by the user (checklist, M5) |
 | [ ] 10 | README + screenshots, LICENSE, CHANGELOG, CLAUDE.md; GitHub repo (after asking) | M7 | |
 
 ## Items the brief marks "(verify)" — results go here
