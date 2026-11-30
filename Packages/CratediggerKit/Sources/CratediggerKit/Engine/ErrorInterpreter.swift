@@ -55,7 +55,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .membersOnly: "Members-only video."
         case .ageRestricted: "Age-restricted."
         case .notYetReleased: "Not released yet."
-        case .unavailable: "Unavailable: skipped."
+        case .unavailable: "It is private, was deleted or isn't available here."
         case .network: "Can't reach the site. Check your internet connection."
         case .notFound: "Nothing was found at this link. It may be mistyped, private or deleted."
         case .unsupportedURL: "yt-dlp doesn't support this site."
@@ -218,7 +218,7 @@ public enum ErrorInterpreter {
         Rule(kind: .notYetReleased, patterns: [#"Premieres in"#, #"This live event will begin"#, #"Premiere will begin"#]),
         Rule(kind: .unavailable, patterns: [
             #"Private video"#, #"Video unavailable"#, #"has been removed"#, #"account .*terminated"#,
-            #"This video is not available"#, #"This video is no longer available"#,
+            #"This video is not available"#, #"This video is no longer available"#, #"This video is unavailable"#,
         ]),
         Rule(kind: .network, patterns: [
             #"nodename nor servname"#, #"Network is unreachable"#, #"No route to host"#, #"timed out"#,

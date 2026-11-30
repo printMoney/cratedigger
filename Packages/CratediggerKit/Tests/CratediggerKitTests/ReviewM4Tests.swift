@@ -475,6 +475,11 @@ struct ReviewM4InputTests {
         #expect(ArgumentBuilder.networkArguments(network).isEmpty)
     }
 
+    /// Seen in the app on 2026-11-30 (yt-dlp 2026.11.23).
+    @Test func unavailableVideosAreExplained() {
+        #expect(ErrorInterpreter.diagnose(line: "ERROR: [youtube] aaaaaaaaaaa: This video is unavailable")?.kind == .unavailable)
+    }
+
     @Test func aMissingTabIsNamedCorrectly() throws {
         let videos = try #require(ErrorInterpreter.diagnose(line: "ERROR: [youtube:tab] @x: This channel does not have a videos tab"))
         #expect(videos.title == "No Videos tab" && videos.action == .useReleasesTab)

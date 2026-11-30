@@ -8,6 +8,7 @@ struct LibraryView: View {
     @Environment(AppModel.self) private var app
     @State private var search = ""
     @State private var sort = [KeyPathComparator(\LibraryEntry.date, order: .reverse)]
+    @AppStorage("libraryColumns", store: .app) private var columns = TableColumnCustomization<LibraryEntry>()
     @State private var selection = Set<LibraryEntry.ID>()
     @State private var preview: URL?
     /// What Quick Look can page through. It must contain `preview`: SwiftUI crashes otherwise
@@ -16,22 +17,29 @@ struct LibraryView: View {
     @State private var trashRequest: [LibraryEntry] = []
 
     var body: some View {
-        Table(rows, selection: $selection, sortOrder: $sort) {
-            // Ideal widths (plus about 17 pt each) fit the smallest window; Quality is the one to scroll to.
-            TableColumn("Title", value: \.title).width(min: 120, ideal: 148)
-            TableColumn("Artist", value: \.artist).width(min: 80, ideal: 96)
-            TableColumn("Kind", value: \.kind).width(min: 40, ideal: 42)
-            TableColumn("Format", value: \.format).width(min: 44, ideal: 46)
+        Table(rows, selection: $selection, sortOrder: $sort, columnCustomization: $columns) {
+            // Ideal widths (plus about 17 pt each) fit the smallest window. A right-click on the
+            // header shows or hides columns.
+            TableColumn("Title", value: \.title).width(min: 110, ideal: 136).customizationID("title")
+            TableColumn("Artist", value: \.artist).width(min: 70, ideal: 96).customizationID("artist")
+            TableColumn("Kind", value: \.kind).width(min: 40, ideal: 42).customizationID("kind")
+            TableColumn("Format", value: \.format) { row in
+                Text(row.format).help(row.quality)
+            }
+            .width(min: 44, ideal: 46)
+            .customizationID("format")
             TableColumn("Size", value: \.size) { row in
                 Text(row.size > 0 ? Format.bytes(row.size) : "").monospacedDigit()
             }
             .width(min: 54, ideal: 56)
+            .customizationID("size")
             TableColumn("Date", value: \.date) { row in
                 Text(row.date.formatted(date: .numeric, time: .shortened)).monospacedDigit()
             }
-            .width(min: 90, ideal: 108)
-            TableColumn("Folder", value: \.folder).width(min: 70, ideal: 78)
-            TableColumn("Quality", value: \.quality).width(min: 100, ideal: 170)
+            .width(min: 90, ideal: 130)
+            .customizationID("date")
+            TableColumn("Folder", value: \.folder).width(min: 60, ideal: 78).customizationID("folder")
+            TableColumn("Quality", value: \.quality).width(min: 100, ideal: 170).customizationID("quality").defaultVisibility(.hidden)
         }
         .contextMenu(forSelectionType: LibraryEntry.ID.self) { ids in
             let picked = rows.filter { ids.contains($0.id) }

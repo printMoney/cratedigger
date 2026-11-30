@@ -21,7 +21,9 @@ mkdir -p "$BUILD_DIR/bin" "$OUT"
 [[ "$BUILD_DIR/bin/winid" -nt "$ROOT/scripts/winid.swift" ]] || swiftc -O "$ROOT/scripts/winid.swift" -o "$BUILD_DIR/bin/winid"
 
 # A fresh home every time, with the helper tools (copied from the smoke home if there).
-rm -rf "$SHOTS_HOME/Music" "$SHOTS_HOME/Movies" "$SHOTS_HOME/Caches" "$SHOTS_HOME/Application Support/jobs.json"
+rm -rf "$SHOTS_HOME/Music" "$SHOTS_HOME/Movies" "$SHOTS_HOME/Caches" "$SHOTS_HOME/Logs" "$SHOTS_HOME/Application Support/jobs.json" \
+  "$SHOTS_HOME/Application Support/jobs.backup.json"
+defaults delete "$SHOTS_HOME/settings" 2>/dev/null || true # through macOS, which caches preferences
 mkdir -p "$SHOTS_HOME/Application Support"
 if [[ ! -d "$SHOTS_HOME/Application Support/tools" ]]; then
   if [[ -d "$BUILD_DIR/smoke-home/Application Support/tools" ]]; then
