@@ -25,7 +25,7 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 | Persistence | Codable JSON (`jobs.json` via `JobStore`), not SwiftData (decided in M3) | jobs are Sendable value types that cross actors anyway; no migration framework; easy to test |
 | Settings | `AppSettings` in UserDefaults (download options as JSON); a `revision` counter makes the engine and probe pick up changes at once | simple, testable by hand, survives app updates |
 | Job logs | one file per job in `Logs/` (`<title> (<id>).log`, last 500 lines), written after every run, deleted with the job | Settings ▸ Advanced ▸ Open Logs Folder; logs survive a relaunch |
-| Hotkey | decided in M5 (Carbon `RegisterEventHotKey`, no dependency, unless the recorder UI needs KeyboardShortcuts) | fewer dependencies |
+| Hotkey | Carbon `RegisterEventHotKey` with an own recorder field; default ⌃⌥⌘D where macOS uses ⌥⌘D itself (M5) | no dependency, no Accessibility permission; SPEC's default never reaches an app on a standard Mac |
 | Screenshots | DEBUG-only `--demo-*` launch arguments (`App/System/DemoOptions.swift`) put the UI in a fixed state; `scripts/screenshots.sh` captures only our windows with `screencapture -l <windowID>` | deterministic, no Accessibility permission, never captures the user's other windows |
 | Test isolation | All base folders (tools, caches, app support) overridable with `CRATEDIGGER_HOME`; tests/smoke use `build/` inside the project | never touch or delete the user's real folders during tests |
 
@@ -161,14 +161,23 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - **Resume here next session:** M5.
 
 ### M5 System — proof: screenshots + manual checklist
-- [ ] `MenuBarExtra` (window style, ~360 pt): clipboard card via pasteboard detection, active jobs, bottom row
-- [ ] Menu bar icon with progress ring (template image); can be hidden
-- [ ] Global hotkey ⌥⌘D (configurable) → download clipboard link, confirm by notification
-- [ ] Notifications (permission after first finished download; grouped; Show in Finder / Retry)
-- [ ] Dock badge + progress tile; Dock icon only while a window is open; keep running in menu bar
-- [ ] Quit confirmation with active jobs; resume offer on next launch; launch at login
-- [ ] Screenshot: menu bar panel
-- Evidence:
+- [x] `MenuBarExtra` (window style, 360 pt): clipboard card (pattern detection only, nothing is read before a click; preset menu or paste field), up to 5 active jobs with pause/cancel, "3 queued", bottom row (Open, Pause All / Resume All, Settings, Quit), offer to resume
+- [x] Menu bar icon: drawn template image with progress ring (40 steps); can be hidden (Settings or ⌘-drag)
+- [x] Global hotkey (Carbon, no dependency, recorder field): ⌥⌘D is macOS's own "hide the Dock" shortcut (checked with `CopySymbolicHotKeys`, enabled), so the default is ⌃⌥⌘D unless ⌥⌘D is free; warning for combinations macOS uses; links follow the same rules as the field; the answer is a notification
+- [x] Notifications: finished / failed (grouped, switchable), Show in Finder, Retry; permission after the first finished download; silent in test homes
+- [x] Dock: badge with the active count, progress bar tile; Dock icon only while a window is open; keeps running in the menu bar (switchable)
+- [x] Quitting asks while downloads run, stops yt-dlp cleanly (SIGINT, partial files stay), never holds up a logout; nothing starts on its own at launch, interrupted jobs are offered (window question or panel); Open at login (`SMAppService`)
+- [x] Screenshots: menu-bar-panel (same view in a debug window: macOS 27 ignores programmatic clicks on SwiftUI's status item), resume-offer, settings-general; all others retaken
+- Evidence (2026-11-30): `TESTS OK (258 tests)`, Release build 0 warnings, `SMOKE OK`; in a throwaway copy with a test home: close → accessory policy, no window, still running; reopen from the menu and from Dock/Finder; a question brings the window; settings reach the engine without a window; quick add without a window; two running downloads → Quit: exit in seconds, 0 leftover processes, jobs saved as paused + interrupted, `.part` files kept; relaunch → "Continue 2 unfinished downloads?" → both finished. A first version of quitting deadlocked (main-actor work awaited while the main thread waits): fixed. Icons and Dock tile rendered and looked at.
+- Found on the way: rows said "Processing cover…" during the whole download (the cover step comes before it); now "Downloading 3 of 3 · 21,2 MB/s · 1 s left".
+- Manual checklist (needs real clicks and keys; to be ticked by the user):
+  - [ ] menu bar icon → panel opens; with a copied link it says "Link in the clipboard"; Download as M4A works
+  - [ ] ⌃⌥⌘D in another app with a copied link → "Download added" (macOS may ask once about the clipboard)
+  - [ ] first finished download → macOS asks about notifications; Show in Finder works
+  - [ ] closing the window: Dock icon goes, menu bar icon stays; badge and bar while downloading
+  - [ ] Quit during a download asks; next launch offers to continue
+  - [ ] Settings ▸ General ▸ Open at login on/off
+- **Resume here next session:** the checklist above, the M5 review (SPEC §0.5), then M6.
 
 ### M6 Polish — proof: before/after screenshots
 - [ ] Liquid Glass review (glass only on floating controls, no glass on content or glass-on-glass)
@@ -206,8 +215,8 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 | [x] 5 | Channel archive: chronological numbering, archive file, filters, item picker | M1, M3, M4 | Numbering, archive and re-check proven in smoke 4 (M3); "stop after 3" in a real download from the window, item picker clicked through (None, All, ticks, Newest N), album picks verified on a real Releases tab (M4) |
 | [x] 6 | Cover hook and tag rules | M1, M3 | CoverProcessor fixtures; smoke 1–4: square covers, title/artist tags, comment = source URL, track numbers 243/242/241 (M3) |
 | [x] 7 | Error interpreter | M1, M3, M4 (buttons) | Every §13 row + "Not found" + "No Videos tab" tested (42 sample lines, incl. real smoke lines); smoke 6 shows the friendly error (M3) |
-| [ ] 8 | Menu bar extra, clipboard card, global hotkey | M5 | |
-| [~] 9 | Library, Settings, notifications, Dock badge, keep-awake | M4, M5 | Library and Settings (M4 screenshots, `forget` and log tests); keep-awake in the engine (M3); notifications and Dock badge in M5 |
+| [~] 8 | Menu bar extra, clipboard card, global hotkey | M5 | Built, checked in-process and by screenshot (`menu-bar-panel.png`, `settings-general.png`); real click and key press on the manual checklist |
+| [~] 9 | Library, Settings, notifications, Dock badge, keep-awake | M4, M5 | Library and Settings (M4 screenshots and tests); keep-awake in the engine (M3); Dock badge and progress, notification logic tested (M5); a real notification on the manual checklist |
 | [ ] 10 | README + screenshots, LICENSE, CHANGELOG, CLAUDE.md; GitHub repo (after asking) | M7 | |
 
 ## Items the brief marks "(verify)" — results go here

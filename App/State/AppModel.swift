@@ -194,11 +194,12 @@ final class AppModel: SmartFieldHost {
     /// (the menu bar panel offers it too).
     func offerToResume() {
         let count = interruptedCount
-        guard listLoaded, !offeredResume, count > 0, isMainWindowOpen else { return }
+        guard listLoaded, !offeredResume, count > 0, isMainWindowOpen, !DemoOptions.skipsResumeOffer else { return }
         offeredResume = true
         Task {
             let answer = await ask(count == 1 ? "Continue the unfinished download?" : "Continue \(count) unfinished downloads?",
-                                   "They were running when Cratedigger ended last time and continue where they stopped.",
+                                   count == 1 ? "It was running when Cratedigger ended last time and continues where it stopped."
+                                       : "They were running when Cratedigger ended last time and continue where they stopped.",
                                    [.init(title: "Continue")], dismissTitle: "Not Now")
             if answer == 0 { resumeInterrupted() } else { dismissInterrupted() }
         }

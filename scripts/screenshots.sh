@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Takes the SPEC §16 screenshots of the Debug app into docs/screenshots/: main window
-# empty, a channel detected, the queue running, the menu bar panel, the Library, Settings
+# empty, a channel detected, the queue running, the resume question, the menu bar panel, the Library, Settings
 # (General, Music, Network, Advanced).
 # Real network (probe and a 3-track download) inside build/home-shots, never the user's
 # own folders. Only our own windows are captured (build/bin/winid + screencapture -l).
@@ -43,8 +43,10 @@ shoot() { # name, seconds to wait, window title, app arguments…
   local name="$1" wait="$2" title="$3"
   shift 3
   # The Library shot shows what the queue shot downloaded.
-  wanted "$name" || { [[ "$name" == "queue-running" ]] && wanted library; } || return 0
+  wanted "$name" || { [[ "$name" == "queue-running" ]] && { wanted library || wanted resume-offer; }; } || return 0
   pkill -f "$APP_BIN" 2>/dev/null || true # only this Debug build, never another Cratedigger
+  # The panel shows a running download of its own.
+  [[ "$name" != "menu-bar-panel" ]] || rm -f "$SHOTS_HOME/Application Support/jobs.json" "$SHOTS_HOME/Application Support/jobs.backup.json"
   sleep 1
   CRATEDIGGER_HOME="$SHOTS_HOME" "$APP_BIN" "$@" >/dev/null 2>&1 &
   local pid=$! id=""
@@ -65,6 +67,7 @@ shoot() { # name, seconds to wait, window title, app arguments…
 shoot main-empty 3 "Downloads"
 shoot channel-detected 15 "Downloads" --demo-paste "$CHANNEL" --demo-mode music
 shoot queue-running 16 "Downloads" --demo-paste "$CHANNEL" --demo-mode music --demo-max 3 --demo-download
+shoot resume-offer 4 "Downloads" # what the queue shot interrupted
 shoot library 4 "Library" --demo-tab library # the files the queue shot finished
 shoot menu-bar-panel 16 "Menu Bar Panel" --demo-paste "$CHANNEL" --demo-mode music --demo-max 3 --demo-download --demo-panel --demo-clipboard-link
 shoot settings 4 "Music" --demo-settings-tab music

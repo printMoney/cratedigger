@@ -26,6 +26,8 @@ enum DemoOptions {
     static var notifications: Bool { arguments.contains("--demo-notifications") }
     static var confirmsQuit: Bool { arguments.contains("--demo-quit-yes") }
     static var clipboardLink: Bool { arguments.contains("--demo-clipboard-link") }
+    /// Screenshots of other things than the question.
+    static var skipsResumeOffer: Bool { arguments.contains("--demo-tab") || arguments.contains("--demo-panel") }
 
     static func value(after flag: String) -> String? {
         guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
@@ -49,14 +51,16 @@ enum DemoOptions {
         }
     }
     private static func showPanel(_ app: AppModel) {
-        let view = MenuBarPanel().environment(app).environment(app.tools).environment(app.settings).ignoresSafeArea()
+        let view = MenuBarPanel().environment(app).environment(app.tools).environment(app.settings)
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.styleMask = [.borderless]
         window.title = "Menu Bar Panel"
-        window.styleMask = [.titled, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.level = .floating
-        window.makeKeyAndOrderFront(nil)
+        window.center()
+        window.orderFrontRegardless()
         panel = window
     }
 
@@ -68,6 +72,7 @@ enum DemoOptions {
     static let notifications = false
     static let confirmsQuit = false
     static let clipboardLink = false
+    static let skipsResumeOffer = false
     static func applyLaunchState(to app: AppModel) {}
     #endif
 }
