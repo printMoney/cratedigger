@@ -4,6 +4,8 @@ import SwiftUI
 /// First run: installs the four helper tools with one button and real progress (SPEC §12).
 struct OnboardingView: View {
     @Environment(ToolsModel.self) private var tools
+    @State private var asksHomebrew = false
+    @State private var homebrewAdvice = ""
 
     private var finished: Bool {
         tools.rows.allSatisfy { if case .done = $0.phase { true } else { false } } || (tools.allRunning && !tools.isInstalling)
@@ -45,9 +47,11 @@ struct OnboardingView: View {
                         .keyboardShortcut(.cancelAction)
                         .help(tools.isInstalling ? "The installation goes on" : "You can install them later from the Downloads window")
                     if tools.homebrewAvailable && !tools.isInstalling {
-                        Button("Use Homebrew Tools") {
-                            tools.location = .homebrew
-                            tools.showsOnboarding = false
+                        Button("Use Homebrew Tools…") {
+                            Task {
+                                homebrewAdvice = await tools.homebrewAdvice()
+                                asksHomebrew = true
+                            }
                         }
                         .help("Use yt-dlp, FFmpeg and Deno from /opt/homebrew/bin instead")
                     }
@@ -60,8 +64,16 @@ struct OnboardingView: View {
                 }
             }
         }
+        .confirmationDialog("Use the Homebrew tools?", isPresented: $asksHomebrew) {
+            Button("Use Homebrew Tools") {
+                tools.location = .homebrew
+                tools.showsOnboarding = false
+            }
+        } message: {
+            Text(homebrewAdvice + " You can change this in Settings ▸ Tools.")
+        }
         .padding(28)
-        .frame(width: 560)
+        .frame(width: 580)
         .interactiveDismissDisabled(!finished)
     }
 

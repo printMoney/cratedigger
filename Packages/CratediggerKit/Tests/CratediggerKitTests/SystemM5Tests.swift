@@ -95,6 +95,21 @@ struct QuitTests {
     }
 }
 
+@Suite("M5: Homebrew advice")
+struct HomebrewAdviceTests {
+    @Test(arguments: [("2026.10.26", "2026.11.23", true), ("2026.11.23", "2026.11.23", false), ("2026.12.01", "2026.11.23", false),
+                      ("2026.9.30", "2026.10.01", true), ("2026.11.23", "2026.11.23.232845", true), ("nightly", "2026.11.23", false)])
+    func olderVersions(installed: String, latest: String, older: Bool) {
+        #expect(HomebrewAdvice.isOlder(installed, than: latest) == older)
+        #expect(HomebrewAdvice.message(installed: installed, latest: latest).contains("brew upgrade") == older)
+    }
+
+    @Test func unknownVersionsMakeNoClaims() {
+        #expect(!HomebrewAdvice.isOlder(nil, than: "2026.11.23") && !HomebrewAdvice.isOlder("2026.11.23", than: nil))
+        #expect(HomebrewAdvice.message(installed: nil, latest: nil).hasSuffix("doesn't update them."))
+    }
+}
+
 @Suite("M5: what a row says")
 struct RowStateTests {
     /// The real order of a run (2026-11-30): cover steps first, then the download, then the rest.

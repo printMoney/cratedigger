@@ -168,11 +168,24 @@ final class ToolsModel {
         }
     }
 
-    enum UpdateOutcome { case updated, nothingNewer, failed(String) }
+    enum UpdateOutcome { case updated, nothingNewer, homebrew, failed(String) }
+
+    /// What using the Homebrew tools means right now (their yt-dlp is often older).
+    func homebrewAdvice() async -> String {
+        let installed = await manager.status(location: .homebrew).first { $0.kind == .ytDlp }?.version
+        return HomebrewAdvice.message(installed: installed, latest: rows.first { $0.kind == .ytDlp }?.version)
+    }
+
+    /// Back to Cratedigger's own tools; offers to install them when they are missing.
+    func useOwnTools() async {
+        if location != .managed { location = .managed }
+        await refresh()
+        offerOnboarding()
+    }
 
     /// "Update yt-dlp" next to an error: look now and install what is newer.
     func updateNow() async -> UpdateOutcome {
-        guard location == .managed else { return .failed("Cratedigger uses the Homebrew tools. Update them in Terminal with: brew upgrade") }
+        guard location == .managed else { return .homebrew }
         let before = statuses.map(\.version)
         await checkForUpdates(force: true)
         if !pendingUpdates.isEmpty { await installPendingUpdates() }

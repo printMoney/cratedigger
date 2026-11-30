@@ -39,6 +39,11 @@ struct ToolsSettingsView: View {
                     Text("Homebrew tools").tag(ToolLocation.homebrew)
                 }
                 .disabled(tools.isInstalling)
+                if tools.location == .homebrew {
+                    Text("Cratedigger doesn't update these. If YouTube stops working, run “brew upgrade yt-dlp” in Terminal or use Cratedigger's own tools.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 if tools.location == .managed {
                     Picker("yt-dlp releases", selection: Binding(get: { tools.channel }, set: { channel in
                         Task { await tools.setChannel(channel) }
@@ -76,9 +81,16 @@ struct ToolsSettingsView: View {
                             Button("Install Updates") { Task { await tools.installPendingUpdates() } }
                                 .disabled(tools.isInstalling)
                         }
-                        Button("Reinstall") { Task { await tools.reinstallAll() } }
-                            .disabled(tools.isInstalling)
-                            .help("Downloads and verifies all four tools again")
+                        if tools.toolsMissing {
+                            Button("Install") { Task { await tools.installMissing() } }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(tools.isInstalling)
+                                .help("Downloads and verifies the missing tools")
+                        } else {
+                            Button("Reinstall") { Task { await tools.reinstallAll() } }
+                                .disabled(tools.isInstalling)
+                                .help("Downloads and verifies all four tools again")
+                        }
                     }
                     Spacer()
                     if tools.isInstalling || tools.isChecking { ProgressView().controlSize(.small) }

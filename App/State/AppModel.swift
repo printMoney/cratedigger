@@ -599,6 +599,14 @@ final class AppModel: SmartFieldHost {
     private func updateTools() async -> Bool {
         switch await tools.updateNow() {
         case .updated: return true
+        case .homebrew:
+            let answer = await ask("Cratedigger uses your Homebrew tools",
+                                   "It can't update those. Run “brew upgrade yt-dlp” in Terminal, or let Cratedigger use its own tools, which it keeps up to date.",
+                                   [.init(title: "Use Cratedigger's Own Tools")])
+            if answer == 0 {
+                await tools.useOwnTools()
+                return tools.allRunning
+            }
         case .nothingNewer:
             say("yt-dlp is up to date", "Its newest version can't handle this link yet. Try again in a day or two, or switch to the Nightly channel in Settings ▸ Tools.")
         case let .failed(message):
