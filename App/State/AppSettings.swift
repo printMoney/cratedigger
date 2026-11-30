@@ -6,28 +6,28 @@ import Observation
 /// Network, Advanced). Stored in UserDefaults; options as tolerant JSON.
 @Observable
 final class AppSettings {
-    private let defaults = UserDefaults.standard
+    private let defaults = UserDefaults.app
     /// Bumped on every change; the app reconfigures the engine and probe when it moves.
     private(set) var revision = 0
 
     /// nil = the standard folder (~/Music/Cratedigger, ~/Movies/Cratedigger).
-    var musicFolder: URL? { didSet { defaults.set(musicFolder?.path, forKey: "musicFolder"); revision += 1 } }
-    var moviesFolder: URL? { didSet { defaults.set(moviesFolder?.path, forKey: "moviesFolder"); revision += 1 } }
-    var musicOptions: DownloadOptions { didSet { save(musicOptions, "musicOptions"); revision += 1 } }
-    var videoOptions: DownloadOptions { didSet { save(videoOptions, "videoOptions"); revision += 1 } }
-    var parallelJobs: Int { didSet { defaults.set(parallelJobs, forKey: "parallelJobs"); revision += 1 } }
+    var musicFolder: URL? { didSet { store(musicFolder?.path, "musicFolder", changed: musicFolder != oldValue) } }
+    var moviesFolder: URL? { didSet { store(moviesFolder?.path, "moviesFolder", changed: moviesFolder != oldValue) } }
+    var musicOptions: DownloadOptions { didSet { store(Self.json(musicOptions), "musicOptions", changed: musicOptions != oldValue) } }
+    var videoOptions: DownloadOptions { didSet { store(Self.json(videoOptions), "videoOptions", changed: videoOptions != oldValue) } }
+    var parallelJobs: Int { didSet { store(parallelJobs, "parallelJobs", changed: parallelJobs != oldValue) } }
     /// yt-dlp `--limit-rate` value such as "2M"; empty = no limit.
-    var rateLimit: String { didSet { defaults.set(rateLimit, forKey: "rateLimit"); revision += 1 } }
-    var proxy: String { didSet { defaults.set(proxy, forKey: "proxy"); revision += 1 } }
-    var cookies: NetworkOptions.Cookies { didSet { save(cookies, "cookies"); revision += 1 } }
+    var rateLimit: String { didSet { store(rateLimit, "rateLimit", changed: rateLimit != oldValue) } }
+    var proxy: String { didSet { store(proxy, "proxy", changed: proxy != oldValue) } }
+    var cookies: NetworkOptions.Cookies { didSet { store(Self.json(cookies), "cookies", changed: cookies != oldValue) } }
     /// Pauses between items and requests for new downloads (the Options sheet can change one download).
-    var pace: Pace { didSet { defaults.set(pace.rawValue, forKey: "pace"); revision += 1 } }
+    var pace: Pace { didSet { store(pace.rawValue, "pace", changed: pace != oldValue) } }
     /// Added to every download (Settings ▸ Advanced).
-    var extraArguments: String { didSet { defaults.set(extraArguments, forKey: "extraArguments"); revision += 1 } }
+    var extraArguments: String { didSet { store(extraArguments, "extraArguments", changed: extraArguments != oldValue) } }
     /// Where unfinished downloads wait; nil = the app's cache folder.
-    var tempFolder: URL? { didSet { defaults.set(tempFolder?.path, forKey: "tempFolder"); revision += 1 } }
+    var tempFolder: URL? { didSet { store(tempFolder?.path, "tempFolder", changed: tempFolder != oldValue) } }
     /// Cancel keeps partial files, so Retry continues where it stopped.
-    var keepPartialFiles: Bool { didSet { defaults.set(keepPartialFiles, forKey: "keepPartialFiles"); revision += 1 } }
+    var keepPartialFiles: Bool { didSet { store(keepPartialFiles, "keepPartialFiles", changed: keepPartialFiles != oldValue) } }
 
     init() {
         musicFolder = defaults.string(forKey: "musicFolder").map { URL(filePath: $0, directoryHint: .isDirectory) }
@@ -93,12 +93,18 @@ final class AppSettings {
         keepPartialFiles = fresh.keepPartialFiles
     }
 
-    private func save<T: Encodable>(_ value: T, _ key: String) {
-        defaults.set(try? JSONEncoder().encode(value), forKey: key)
+    /// Saves real changes only: controls write their value back when Settings opens, and
+    /// that must not freeze today's defaults.
+    private func store(_ value: Any?, _ key: String, changed: Bool) {
+        guard changed else { return }
+        defaults.set(value, forKey: key)
+        revision += 1
     }
 
+    private static func json(_ value: some Encodable) -> Data? { try? JSONEncoder().encode(value) }
+
     private static func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        guard let data = UserDefaults.app.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
 }

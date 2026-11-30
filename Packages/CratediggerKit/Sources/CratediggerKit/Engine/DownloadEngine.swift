@@ -14,6 +14,13 @@ public struct FinishedItem: Sendable, Equatable, Codable, Identifiable {
     public var isReencode: Bool
     /// MP4 only: QuickTime can play it (nil until checked).
     public var playable: Bool?
+    /// The item's own page, as yt-dlp reported it (not the playlist's or channel's link).
+    public var page: String?
+    public var size: Int64?
+    public var finishedAt: Date?
+    /// From the finished file's tags (nil until read).
+    public var artist: String?
+    public var tagTitle: String?
 }
 
 /// An item that failed inside a playlist or channel job.
@@ -443,12 +450,18 @@ public actor DownloadEngine {
             let verdict = done.quality(for: format)
             let item = FinishedItem(id: done.id ?? UUID().uuidString, title: done.title ?? job.currentTitle ?? job.title,
                                     filepath: done.filepath ?? "", ext: done.ext, sourceAudioCodec: done.acodec,
-                                    badge: verdict.badge, isReencode: verdict.isReencode, playable: nil)
+                                    badge: verdict.badge, isReencode: verdict.isReencode, playable: nil,
+                                    page: itemSource[id], size: Self.size(of: done.filepath), finishedAt: now())
             job.finished.append(item)
             job.fraction = nil
             job.activity = nil
             if let path = done.filepath, !path.isEmpty {
                 WhereFroms.set([itemSource[id] ?? job.request.url.absoluteString], on: path)
+                let ffprobe = settings.tools.ffprobe
+                Task {
+                    guard let tags = try? await MediaInfo.inspect(URL(filePath: path), ffprobe: ffprobe)?.tags else { return }
+                    self.setTags(artist: tags["artist"], title: tags["title"], item: item.id, filepath: path, in: id)
+                }
                 // QuickTime never plays MKV, so only the MP4 preset is checked.
                 if format == .mp4 {
                     Task {
@@ -483,6 +496,18 @@ public actor DownloadEngine {
         guard var job = jobs[id], let index = job.finished.firstIndex(where: { $0.id == item && $0.filepath == filepath }) else { return }
         job.finished[index].playable = playable
         store(job, force: true)
+    }
+
+    private func setTags(artist: String?, title: String?, item: String, filepath: String, in id: UUID) {
+        guard var job = jobs[id], let index = job.finished.firstIndex(where: { $0.id == item && $0.filepath == filepath }) else { return }
+        job.finished[index].artist = artist
+        job.finished[index].tagTitle = title
+        store(job, force: true)
+    }
+
+    private static func size(of path: String?) -> Int64? {
+        guard let path, let attributes = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
+        return (attributes[.size] as? NSNumber)?.int64Value
     }
 
     private func finish(_ id: UUID, exit: ProcessExit?, launchFailure: Diagnosis?) {

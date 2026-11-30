@@ -3,44 +3,41 @@ import CratediggerKit
 import QuickLook
 import SwiftUI
 
-/// One finished file, for the Library table.
-nonisolated struct LibraryRow: Identifiable, Hashable, Sendable {
-    let id: String
-    let title: String
-    let file: URL
-    let format: String
-    let badge: String
-    let date: Date
-    let folder: String
-    let source: String
-    let jobID: UUID
-}
-
-/// Library: every finished file with search and sort (SPEC §14). More actions in M4 part 2.
+/// Library: every finished file with search, sort and its actions (SPEC §14).
 struct LibraryView: View {
     @Environment(AppModel.self) private var app
     @State private var search = ""
-    @State private var sort = [KeyPathComparator(\LibraryRow.date, order: .reverse)]
-    @State private var selection = Set<LibraryRow.ID>()
+    @State private var sort = [KeyPathComparator(\LibraryEntry.date, order: .reverse)]
+    @State private var selection = Set<LibraryEntry.ID>()
     @State private var preview: URL?
-    @State private var trashRequest: [LibraryRow] = []
+    /// What Quick Look can page through. It must contain `preview`: SwiftUI crashes otherwise
+    /// (e.g. a right-click on a row that isn't selected).
+    @State private var previewFiles: [URL] = []
+    @State private var trashRequest: [LibraryEntry] = []
 
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sort) {
-            TableColumn("Title", value: \.title).width(min: 180, ideal: 360)
-            TableColumn("Format", value: \.format).width(min: 50, ideal: 60)
-            TableColumn("Quality", value: \.badge).width(min: 110, ideal: 170)
-            TableColumn("Date", value: \.date) { row in
-                Text(row.date.formatted(date: .abbreviated, time: .shortened)).monospacedDigit()
+            // Ideal widths (plus about 17 pt each) fit the smallest window; Quality is the one to scroll to.
+            TableColumn("Title", value: \.title).width(min: 120, ideal: 148)
+            TableColumn("Artist", value: \.artist).width(min: 80, ideal: 96)
+            TableColumn("Kind", value: \.kind).width(min: 40, ideal: 42)
+            TableColumn("Format", value: \.format).width(min: 44, ideal: 46)
+            TableColumn("Size", value: \.size) { row in
+                Text(row.size > 0 ? Format.bytes(row.size) : "").monospacedDigit()
             }
-            .width(min: 120, ideal: 150)
-            TableColumn("Folder", value: \.folder).width(min: 90, ideal: 140)
+            .width(min: 54, ideal: 56)
+            TableColumn("Date", value: \.date) { row in
+                Text(row.date.formatted(date: .numeric, time: .shortened)).monospacedDigit()
+            }
+            .width(min: 90, ideal: 108)
+            TableColumn("Folder", value: \.folder).width(min: 70, ideal: 78)
+            TableColumn("Quality", value: \.quality).width(min: 100, ideal: 170)
         }
-        .contextMenu(forSelectionType: LibraryRow.ID.self) { ids in
+        .contextMenu(forSelectionType: LibraryEntry.ID.self) { ids in
             let picked = rows.filter { ids.contains($0.id) }
-            Button("Quick Look") { preview = picked.first?.file }
+            Button("Quick Look") { quickLook(picked) }
             Button("Show in Finder") { reveal(ids) }
-            Button("Copy Link") { app.copy(picked.map(\.source).joined(separator: "\n")) }
+            Button("Copy Link") { app.copyLinks(picked) }
             if picked.count == 1, let row = picked.first {
                 Menu("Download Again as") {
                     ForEach(OutputFormat.allCases, id: \.self) { format in
@@ -56,11 +53,12 @@ struct LibraryView: View {
         }
         .searchable(text: $search, placement: .toolbar, prompt: "Search the Library")
         .onKeyPress(.space) {
-            guard let row = rows.first(where: { selection.contains($0.id) }) else { return .ignored }
-            preview = row.file
+            let picked = rows.filter { selection.contains($0.id) }
+            guard !picked.isEmpty else { return .ignored }
+            quickLook(picked)
             return .handled
         }
-        .quickLookPreview($preview, in: rows.filter { selection.contains($0.id) }.map(\.file))
+        .quickLookPreview($preview, in: previewFiles)
         .confirmationDialog(trashTitle, isPresented: Binding(get: { !trashRequest.isEmpty }, set: { if !$0 { trashRequest = [] } })) {
             Button("Move to Trash", role: .destructive) {
                 app.trash(trashRequest)
@@ -78,32 +76,25 @@ struct LibraryView: View {
         }
     }
 
-    private var rows: [LibraryRow] {
-        let all = app.jobs.filter { $0.state == .done }.flatMap { job in
-            job.finished.map { item in
-                LibraryRow(id: "\(job.id)-\(item.filepath)", title: Self.displayName(item), file: URL(filePath: item.filepath),
-                           format: (item.ext ?? "").uppercased(), badge: item.badge ?? "", date: job.finishedAt ?? job.createdAt,
-                           folder: URL(filePath: job.request.destinationFolder).lastPathComponent,
-                           source: job.request.url.absoluteString, jobID: job.id)
-            }
-        }
-        let filtered = search.isEmpty ? all : all.filter { $0.title.localizedCaseInsensitiveContains(search) || $0.folder.localizedCaseInsensitiveContains(search) }
-        return filtered.sorted(using: sort)
-    }
-
-    /// "243 - Artist - Title.m4a" → "Artist - Title": the file name carries the artist
-    /// that the title alone lacks.
-    static func displayName(_ item: FinishedItem) -> String {
-        var name = URL(filePath: item.filepath).deletingPathExtension().lastPathComponent
-        if let range = name.range(of: #"^\d+ - "#, options: .regularExpression) { name.removeSubrange(range) }
-        return name.isEmpty ? item.title : name
+    private var rows: [LibraryEntry] {
+        LibraryEntry.all(in: app.jobs).filter { $0.matches(search) }.sorted(using: sort)
     }
 
     private var trashTitle: String {
         trashRequest.count == 1 ? "Move “\(trashRequest[0].title)” to the Trash?" : "Move \(trashRequest.count) files to the Trash?"
     }
 
-    private func reveal(_ ids: Set<LibraryRow.ID>) {
+    private func quickLook(_ picked: [LibraryEntry]) {
+        let files = picked.map(\.file).filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard let first = files.first else {
+            app.alert = .message("File not found", "It was moved, renamed or deleted since the download.")
+            return
+        }
+        previewFiles = files
+        preview = first
+    }
+
+    private func reveal(_ ids: Set<LibraryEntry.ID>) {
         let files = rows.filter { ids.contains($0.id) }.map(\.file)
         if !files.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(files) }
     }

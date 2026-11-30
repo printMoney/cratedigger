@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Takes the SPEC §16 screenshots of the Debug app into docs/screenshots/: main window
-# empty, a channel detected, the queue running, Settings (Music, Network, Advanced).
+# empty, a channel detected, the queue running, the Library, Settings (Music, Network, Advanced).
 # Real network (probe and a 3-track download) inside build/home-shots, never the user's
 # own folders. Only our own windows are captured (build/bin/winid + screencapture -l).
 #   scripts/screenshots.sh                         all of them
@@ -39,7 +39,8 @@ window() { # $1 = text the window line must contain
 shoot() { # name, seconds to wait, window title, app arguments…
   local name="$1" wait="$2" title="$3"
   shift 3
-  wanted "$name" || return 0
+  # The Library shot shows what the queue shot downloaded.
+  wanted "$name" || { [[ "$name" == "queue-running" ]] && wanted library; } || return 0
   pkill -f "$APP_BIN" 2>/dev/null || true # only this Debug build, never another Cratedigger
   sleep 1
   CRATEDIGGER_HOME="$SHOTS_HOME" "$APP_BIN" "$@" >/dev/null 2>&1 &
@@ -61,6 +62,7 @@ shoot() { # name, seconds to wait, window title, app arguments…
 shoot main-empty 3 "Downloads"
 shoot channel-detected 15 "Downloads" --demo-paste "$CHANNEL" --demo-mode music
 shoot queue-running 16 "Downloads" --demo-paste "$CHANNEL" --demo-mode music --demo-max 3 --demo-download
+shoot library 4 "Library" --demo-tab library # the files the queue shot finished
 shoot settings 4 "Music" --demo-open-settings
 shoot settings-network 4 "Network" --demo-settings-tab network
 shoot settings-advanced 4 "Advanced" --demo-settings-tab advanced

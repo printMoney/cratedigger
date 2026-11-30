@@ -188,10 +188,12 @@ final class AppModel {
     // MARK: - Library
 
     /// Downloads a finished file's source again with another preset (SPEC §14 Library).
-    func downloadAgain(_ row: LibraryRow, as format: OutputFormat) {
-        guard let job = jobs.first(where: { $0.id == row.jobID }) else { return }
-        // The file remembers its own page (Where from); a channel job's URL would be the whole channel.
-        let source = WhereFroms.get(from: row.file.path)?.first.flatMap(URL.init(string:)) ?? job.request.url
+    func downloadAgain(_ row: LibraryEntry, as format: OutputFormat) {
+        guard let job = jobs.first(where: { $0.id == row.jobID }),
+              let source = job.finished.first(where: { $0.filepath == row.file.path })?.redownloadURL(in: job) else {
+            alert = .message("Can't download this again", "The link this file came from isn't known any more.")
+            return
+        }
         let classification = URLClassifier.classify(url: source)
         var request = JobPlanner.request(for: classification, probe: nil, format: format,
                                          options: settings.options(for: format.mode), paths: paths)
@@ -199,16 +201,26 @@ final class AppModel {
         enqueue(request, probe: nil, title: row.title, skipChecks: true)
     }
 
+    /// Each file's own page (a channel job's link would be the whole channel).
+    func copyLinks(_ rows: [LibraryEntry]) {
+        let links = rows.compactMap { row -> String? in
+            guard let job = jobs.first(where: { $0.id == row.jobID }) else { return nil }
+            let item = job.finished.first { $0.filepath == row.file.path }
+            return item?.redownloadURL(in: job)?.absoluteString ?? job.request.url.absoluteString
+        }
+        if !links.isEmpty { copy(links.joined(separator: "\n")) }
+    }
+
     /// Removes rows from the Library; the files stay where they are.
-    func forget(_ rows: [LibraryRow]) {
+    func forget(_ rows: [LibraryEntry]) {
         let engine = engine
         let byJob = Dictionary(grouping: rows, by: \.jobID)
         Task { for (id, rows) in byJob { await engine.forget(files: Set(rows.map(\.file.path)), in: id) } }
     }
 
     /// Moves the files to the Trash (recoverable) and removes them from the Library.
-    func trash(_ rows: [LibraryRow]) {
-        var moved: [LibraryRow] = []
+    func trash(_ rows: [LibraryEntry]) {
+        var moved: [LibraryEntry] = []
         var problems: [String] = []
         for row in rows {
             do {

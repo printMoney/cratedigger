@@ -24,7 +24,7 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Processes: argv arrays only, never `sh -c`; always `--` before URLs passed to yt-dlp; accept only http(s) and `ytsearch`.
 - The project path contains a space (`yt-dlp UI`): quote every path.
 - Product name: `AppInfo.name` (+ PRODUCT_NAME / PRODUCT_BUNDLE_IDENTIFIER build settings).
-- Tests and smoke runs set `CRATEDIGGER_HOME` so nothing touches the user's real folders.
+- Tests and smoke runs set `CRATEDIGGER_HOME` so nothing touches the user's real folders; app preferences go through `UserDefaults.app` (then a plist inside that home), never `.standard`.
 
 ## Gotchas
 - zsh does not word-split `$VARS`; run multi-argument loops with `bash -c`.
@@ -37,4 +37,6 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Smoke runs (`scripts/smoke.sh`, ~70 s) use `build/smoke-home` and install pending tool updates first (YouTube changes break older yt-dlp); scenario 4's channel can be overridden with `SMOKE_CHANNEL_URL`. A failing scenario's full yt-dlp output is in `build/smoke-home/Logs/`.
 - Settings/sheet screenshots: `screencapture -l <id>` of a sheet captures the parent window with the sheet; find ids with `build/bin/winid Cratedigger`.
 - A `Form` row's label takes the TextField's font: for a monospaced field use `LabeledContent("Label") { TextField(…).labelsHidden().font(.body.monospaced()) }`.
+- `.quickLookPreview($item, in: items)` crashes when `items` doesn't contain `item`.
+- Checking real menus and buttons without Accessibility rights: in a throwaway copy of the project (`build/…`), add a DEBUG hook that calls `NSTableView.menu(for:)` + `performActionForItem` for context menus and posts mouse `NSEvent`s at window points for SwiftUI buttons. Install signal handlers there: the crash dialog's Reopen button starts the app with the user's real folders.
 - Swift Testing: no `#require` inside another `#require` (macro recursion error); the test count is per test function, not per parameterized case.

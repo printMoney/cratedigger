@@ -41,13 +41,13 @@ final class ToolsModel {
 
     var location: ToolLocation {
         didSet {
-            UserDefaults.standard.set(location.rawValue, forKey: "toolLocation")
+            UserDefaults.app.set(location.rawValue, forKey: "toolLocation")
             Task { await refresh() }
         }
     }
 
     var autoUpdate: Bool {
-        didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdateTools") }
+        didSet { UserDefaults.app.set(autoUpdate, forKey: "autoUpdateTools") }
     }
 
     /// Settings ▸ Advanced ▸ Reset: Cratedigger's own tools, updated automatically.
@@ -60,8 +60,8 @@ final class ToolsModel {
 
     init(manager: ToolManager = ToolManager()) {
         self.manager = manager
-        location = ToolLocation(rawValue: UserDefaults.standard.string(forKey: "toolLocation") ?? "") ?? .managed
-        autoUpdate = UserDefaults.standard.object(forKey: "autoUpdateTools") as? Bool ?? true
+        location = ToolLocation(rawValue: UserDefaults.app.string(forKey: "toolLocation") ?? "") ?? .managed
+        autoUpdate = UserDefaults.app.object(forKey: "autoUpdateTools") as? Bool ?? true
     }
 
     var toolPaths: ToolPaths { manager.toolPaths(location) }

@@ -23,10 +23,10 @@ final class SmartFieldModel {
     private(set) var detection: Detection = .idle
     private(set) var mode: MediaMode = .music
     var musicFormat: OutputFormat {
-        didSet { UserDefaults.standard.set(musicFormat.rawValue, forKey: "musicPreset") }
+        didSet { UserDefaults.app.set(musicFormat.rawValue, forKey: "musicPreset") }
     }
     var videoFormat: OutputFormat {
-        didSet { UserDefaults.standard.set(videoFormat.rawValue, forKey: "videoPreset") }
+        didSet { UserDefaults.app.set(videoFormat.rawValue, forKey: "videoPreset") }
     }
     var options = DownloadOptions()
     /// Folder chosen with the folder pill for this download (else the default base).
@@ -39,7 +39,7 @@ final class SmartFieldModel {
     private static let standardVideoFormat = OutputFormat.mp4
 
     init() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.app
         musicFormat = OutputFormat(rawValue: defaults.string(forKey: "musicPreset") ?? "") ?? Self.standardMusicFormat
         videoFormat = OutputFormat(rawValue: defaults.string(forKey: "videoPreset") ?? "") ?? Self.standardVideoFormat
     }
@@ -157,9 +157,9 @@ final class SmartFieldModel {
         options = app?.settings.options(for: newMode) ?? DownloadOptions()
         userPickedMode = true
         if case let .ready(classification, _) = detection {
-            var modes = UserDefaults.standard.dictionary(forKey: "lastModeForHost") as? [String: String] ?? [:]
+            var modes = UserDefaults.app.dictionary(forKey: "lastModeForHost") as? [String: String] ?? [:]
             modes[ModeRules.hostKey(for: classification.url)] = newMode.rawValue
-            UserDefaults.standard.set(modes, forKey: "lastModeForHost")
+            UserDefaults.app.set(modes, forKey: "lastModeForHost")
         }
         reprobeIfNeeded()
     }
@@ -181,7 +181,7 @@ final class SmartFieldModel {
     }
 
     private func lastMode(for url: URL) -> MediaMode? {
-        let modes = UserDefaults.standard.dictionary(forKey: "lastModeForHost") as? [String: String] ?? [:]
+        let modes = UserDefaults.app.dictionary(forKey: "lastModeForHost") as? [String: String] ?? [:]
         return modes[ModeRules.hostKey(for: url)].flatMap(MediaMode.init(rawValue:))
     }
 
