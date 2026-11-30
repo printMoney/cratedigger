@@ -6,7 +6,7 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Build (clean Release, fails on any error or warning): `scripts/build.sh` · Debug: `scripts/build.sh Debug` · faster: `INCREMENTAL=1 scripts/build.sh Debug`
 - Tests (Swift Testing, `Packages/CratediggerKit`): `scripts/test.sh` · one suite: `scripts/test.sh --filter URLClassifier` · enforce count: `MIN_TESTS=120 scripts/test.sh`
 - Golden argument files (`Tests/…/Fixtures/Golden/`): after an intended recipe change `CRATEDIGGER_RECORD=1 scripts/test.sh --filter Golden`, review the diff, rerun normally.
-- Run the app: `scripts/run.sh [app arguments]` · with a test home: run `build/DerivedData/Build/Products/Debug/Cratedigger.app/Contents/MacOS/Cratedigger` directly with `CRATEDIGGER_HOME=…` (DEBUG flags, see `App/System/DemoOptions.swift`: `--demo-auto-install`, `--demo-open-settings`, `--demo-settings-tab <tab>`, `--demo-paste <text>`, `--demo-mode music|video`, `--demo-download`, `--demo-max <n>`, `--demo-tab <section>`, `--demo-panel`, `--demo-clipboard-link`, `--demo-quit-yes`, `--demo-notifications`)
+- Run the app: `scripts/run.sh [app arguments]` · with a test home: run `build/Debug.noindex/Build/Products/Debug/Cratedigger.app/Contents/MacOS/Cratedigger` directly with `CRATEDIGGER_HOME=…` (DEBUG flags, see `App/System/DemoOptions.swift`: `--demo-auto-install`, `--demo-open-settings`, `--demo-settings-tab <tab>`, `--demo-paste <text>`, `--demo-mode music|video`, `--demo-download`, `--demo-max <n>`, `--demo-tab <section>`, `--demo-panel`, `--demo-clipboard-link`, `--demo-quit-yes`, `--demo-notifications`)
 - Tools from the command line: `cdctl tools install|versions|updates|sizes` (honours `CRATEDIGGER_HOME`)
 - Smoke tests (real network): `scripts/smoke.sh` → must print `SMOKE OK`
 - Screenshots: `scripts/screenshots.sh [names…]` → `docs/screenshots/` (real network, test home `build/home-shots` with tools copied from the smoke home; captures only our windows via `build/bin/winid` + `screencapture -l`). Review every image after a UI change.
@@ -40,6 +40,8 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - `.quickLookPreview($item, in: items)` crashes when `items` doesn't contain `item`.
 - Checking real menus and buttons without Accessibility rights: in a throwaway copy of the project (`build/…`), add a DEBUG hook that calls `NSTableView.menu(for:)` + `performActionForItem` for context menus and posts mouse `NSEvent`s at window points for SwiftUI buttons. Install signal handlers there: the crash dialog's Reopen button starts the app with the user's real folders.
 - Quitting (`applicationShouldTerminate` → `.terminateLater`): never wait for main-actor tasks there, the main thread is waiting too; work off-main and answer with `CFRunLoopPerformBlock`.
+- Closing a window dismisses its sheets through their `isPresented` binding: never let one flag mean both "needed" and "on screen" (the welcome screen didn't come back).
+- Builds: Release in `build/DerivedData` (the copy the user runs; quit it before rebuilding), Debug in `build/Debug.noindex` (hidden from Spotlight). Throwaway copies of the project go into the scratchpad, not into `build/`.
 - SwiftUI's `MenuBarExtra` status item can't be clicked from code (macOS 27): `--demo-panel` shows the same view in a window.
 - Test homes register no global hotkey and post no notifications.
 - Swift Testing: no `#require` inside another `#require` (macro recursion error); the test count is per test function, not per parameterized case.

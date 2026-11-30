@@ -34,6 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         followSettings()
         if Self.launchedAtLogin, app.settings.keepRunning, app.settings.showMenuBarIcon {
             NSApp.windows.first(where: \.isMainDownloadsWindow)?.close()
+        } else {
+            // macOS may still remember the window as closed.
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                if !app.isMainWindowOpen { app.showMainWindow() }
+            }
         }
         updateDockIconSoon()
     }

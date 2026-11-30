@@ -33,8 +33,10 @@ final class ToolsModel {
     private(set) var lastUpdateCheck: Date?
     /// Found by the daily check while "Update automatically" is off.
     private(set) var pendingUpdates: [ToolUpdate] = []
-    /// Shows the first-run sheet.
-    var needsOnboarding = false
+    /// The app's own tools aren't all installed (a fact, whatever is on screen).
+    private(set) var toolsMissing = false
+    /// The welcome sheet is open. Closing the window closes it; it comes back with the window.
+    var showsOnboarding = false
     private var launched = false
     /// The last update check couldn't reach every tool's server: don't mark it done.
     private var lastCheckHadFailures = false
@@ -89,7 +91,7 @@ final class ToolsModel {
         launched = true
         Task {
             await start()
-            if DemoOptions.autoInstall, needsOnboarding { await installMissing() }
+            if DemoOptions.autoInstall, toolsMissing { await installMissing() }
         }
     }
 
@@ -99,18 +101,19 @@ final class ToolsModel {
         await manager.removeUnusedVersions()
         channel = await manager.manifest().channel
         lastUpdateCheck = await manager.manifest().lastUpdateCheck
-        if location == .managed, !(await manager.missingTools()).isEmpty {
-            needsOnboarding = true
+        await refresh()
+        if toolsMissing {
+            showsOnboarding = true
             await prepareOnboarding()
             return
         }
-        await refresh()
         if location == .managed { await checkForUpdates(force: false) }
     }
 
     /// Latest versions and their download sizes (from the HTTP headers).
     func prepareOnboarding() async {
         do {
+            if !isInstalling { installError = nil }
             let releases = try await manager.latestReleases()
             let sizes = await manager.downloadSizes(of: releases)
             for release in releases {
@@ -126,6 +129,15 @@ final class ToolsModel {
 
     func refresh() async {
         statuses = await manager.status(location: location)
+        let missing = location == .managed ? await manager.missingTools() : []
+        toolsMissing = !missing.isEmpty
+    }
+
+    /// Whenever the main window opens (or the menu bar asks): without tools nothing works.
+    func offerOnboarding() {
+        guard toolsMissing else { return }
+        showsOnboarding = true
+        if !isInstalling, totalDownloadSize == nil { Task { await prepareOnboarding() } }
     }
 
     // MARK: - Install and update

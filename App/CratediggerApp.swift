@@ -38,6 +38,9 @@ struct CratediggerApp: App {
                 .environment(settings)
         }
         .defaultSize(width: 1080, height: 720)
+        // Opening the app opens its window, even if it was closed when the app last quit.
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(.disabled)
         .commands { WindowCommands(app: app) }
         Settings {
             SettingsView()

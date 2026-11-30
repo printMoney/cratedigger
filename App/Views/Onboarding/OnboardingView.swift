@@ -37,14 +37,17 @@ struct OnboardingView: View {
                 footerText
                 Spacer(minLength: 12)
                 if finished {
-                    Button("Start Using Cratedigger") { tools.needsOnboarding = false }
+                    Button("Start Using Cratedigger") { tools.showsOnboarding = false }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 } else {
+                    Button(tools.isInstalling ? "Hide" : "Not Now") { tools.showsOnboarding = false }
+                        .keyboardShortcut(.cancelAction)
+                        .help(tools.isInstalling ? "The installation goes on" : "You can install them later from the Downloads window")
                     if tools.homebrewAvailable && !tools.isInstalling {
                         Button("Use Homebrew Tools") {
                             tools.location = .homebrew
-                            tools.needsOnboarding = false
+                            tools.showsOnboarding = false
                         }
                         .help("Use yt-dlp, FFmpeg and Deno from /opt/homebrew/bin instead")
                     }

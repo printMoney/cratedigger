@@ -5,10 +5,12 @@ import SwiftUI
 /// Downloads: hero smart field, detection card, action cluster, queue (SPEC §14).
 struct DownloadsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(ToolsModel.self) private var tools
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 14) {
+                if tools.toolsMissing { ToolsBanner() }
                 SmartFieldView()
                 if app.field.hasDetection {
                     DetectionCard()
@@ -35,6 +37,22 @@ struct DownloadsView: View {
                 EmptyStateView()
             }
         }
+    }
+}
+
+/// Without its tools Cratedigger can't download anything: say so, and offer to install them.
+private struct ToolsBanner: View {
+    @Environment(ToolsModel.self) private var tools
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "shippingbox.fill").foregroundStyle(.tint).accessibilityHidden(true)
+            Text(tools.isInstalling ? "Installing the helper tools…" : "Cratedigger needs its helper tools before it can download.")
+            Spacer(minLength: 8)
+            Button(tools.isInstalling ? "Show Progress…" : "Install…") { tools.offerOnboarding() }
+        }
+        .padding(12)
+        .background(.regularMaterial, in: .rect(cornerRadius: 12))
     }
 }
 

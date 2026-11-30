@@ -6,6 +6,7 @@ import SwiftUI
 /// DEBUG-only launch arguments that put the UI into a state for screenshots and
 /// checks without clicking (docs/PLAN.md, "Screenshots"). Release builds ignore them.
 ///   --demo-auto-install       start the first-run install right away
+///   --demo-not-now            answer the welcome screen with Not Now
 ///   --demo-open-settings      open the Settings window
 ///   --demo-settings-tab <tab> open Settings on general|music|video|network|tools|advanced
 ///   --demo-panel              the menu bar panel in a window (the real one needs a click)
@@ -39,6 +40,12 @@ enum DemoOptions {
         if arguments.contains(where: { $0.hasPrefix("--demo-") }) { NSApplication.shared.activate() }
         if let tab = value(after: "--demo-tab").flatMap(SidebarItem.init(rawValue:)) { app.selection = tab }
         if arguments.contains("--demo-panel") { showPanel(app) }
+        if arguments.contains("--demo-not-now") {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                app.tools.showsOnboarding = false
+            }
+        }
         guard let text = value(after: "--demo-paste") else { return }
         app.field.text = text
         Task {

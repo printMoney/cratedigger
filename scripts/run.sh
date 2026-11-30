@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 INCREMENTAL=1 "$ROOT/scripts/build.sh" Debug >/dev/null
 APP="$(app_path Debug)"
-pkill -x Cratedigger 2>/dev/null || true
+pkill -f "$APP/Contents/MacOS/Cratedigger" 2>/dev/null || true # only the Debug build
 say "launching $APP $*"
 if [[ $# -gt 0 ]]; then
   open -n "$APP" --args "$@"

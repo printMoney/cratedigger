@@ -18,7 +18,7 @@ rm -rf "$RESULT"
 
 say "xcodebuild $CONFIG (${ACTIONS[*]})"
 if ! xcodebuild -project "$PROJECT" -scheme Cratedigger -configuration "$CONFIG" \
-    -derivedDataPath "$DERIVED" -destination "$DESTINATION" \
+    -derivedDataPath "$(derived_path "$CONFIG")" -destination "$DESTINATION" \
     -resultBundlePath "$RESULT" "${ACTIONS[@]}" >"$LOG" 2>&1; then
   grep -E "error:" "$LOG" | sort -u | head -40 >&2 || true
   fail "xcodebuild failed (full log: $LOG)"

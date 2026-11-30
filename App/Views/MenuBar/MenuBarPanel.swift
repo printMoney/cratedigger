@@ -60,6 +60,7 @@ struct MenuBarPanel: View {
 /// content is detected; nothing is read until you click.
 private struct ClipboardCard: View {
     @Environment(AppModel.self) private var app
+    @Environment(ToolsModel.self) private var tools
     @Environment(AppSettings.self) private var settings
     @State private var hasLink = DemoOptions.clipboardLink
     @State private var seenChange = -1
@@ -98,7 +99,19 @@ private struct ClipboardCard: View {
                 }
             }
             if !app.readyToDownload {
-                Text("The helper tools aren't ready yet. Open \(AppInfo.name) to set them up.").font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Text(tools.isInstalling ? "Installing the helper tools…" : tools.toolsMissing ? "The helper tools aren't installed yet." : "The helper tools don't work.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if tools.toolsMissing, !tools.isInstalling {
+                        Button("Install…") {
+                            app.selection = .downloads
+                            app.showMainWindow()
+                            tools.offerOnboarding()
+                        }
+                    }
+                }
             }
         }
         .padding(12)

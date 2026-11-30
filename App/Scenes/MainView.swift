@@ -30,7 +30,7 @@ struct MainView: View {
         .navigationTitle(app.selection?.title ?? AppInfo.name)
         .frame(minWidth: 900, minHeight: 600)
         .toolbar {
-            if !tools.needsOnboarding, !tools.statuses.isEmpty, !tools.allRunning {
+            if !tools.toolsMissing, !tools.statuses.isEmpty, !tools.allRunning {
                 Button("Fix Tools…", systemImage: "exclamationmark.triangle") {
                     app.settingsPane = .tools
                     openSettings()
@@ -38,7 +38,7 @@ struct MainView: View {
                     .help("A helper tool doesn't work. Open Settings ▸ Tools.")
             }
         }
-        .sheet(isPresented: $tools.needsOnboarding) {
+        .sheet(isPresented: $tools.showsOnboarding) {
             OnboardingView()
         }
         .alert(app.alert?.title ?? "", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alertDismissed() } }),
@@ -55,6 +55,7 @@ struct MainView: View {
             tools.launch()
             app.launch()
             pasteMonitor.start(app)
+            tools.offerOnboarding()
             app.offerToResume()
         }
         .onDisappear { pasteMonitor.stop() }
