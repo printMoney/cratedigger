@@ -49,6 +49,8 @@ struct QueueListView: View {
                 }
             }
             .listStyle(.inset)
+            // Rows added in quick succession kept the list's default height (24) and were cut off.
+            .environment(\.defaultMinListRowHeight, JobRow.minimumHeight)
             .onChange(of: app.highlightedJob) { _, id in
                 guard let id else { return }
                 withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) }
@@ -83,6 +85,8 @@ struct QueueListView: View {
 }
 
 struct JobRow: View {
+    /// Picture plus padding; a little more while there is a progress bar.
+    static let minimumHeight: CGFloat = 60
     @Environment(AppModel.self) private var app
     let job: DownloadJob
     var highlighted = false
