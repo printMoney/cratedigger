@@ -157,9 +157,6 @@ struct VideoSettingsView: View {
 struct NetworkSettingsView: View {
     @Environment(AppSettings.self) private var settings
 
-    /// The ones yt-dlp can read (Arc isn't among them).
-    private static let browsers = ["safari", "chrome", "firefox", "edge", "brave", "vivaldi", "opera", "chromium", "whale"]
-
     var body: some View {
         @Bindable var settings = settings
         Form {
@@ -180,7 +177,7 @@ struct NetworkSettingsView: View {
             Section {
                 Picker("Cookies", selection: cookieChoice) {
                     Text("None").tag("none")
-                    ForEach(Self.browsers, id: \.self) { Text("From \($0.capitalized)").tag("browser:\($0)") }
+                    ForEach(NetworkOptions.supportedBrowsers, id: \.self) { Text("From \($0.capitalized)").tag("browser:\($0)") }
                     Text("From a cookies.txt file…").tag("file")
                 }
                 if case let .file(path) = settings.cookies {
@@ -208,7 +205,7 @@ struct NetworkSettingsView: View {
         Binding {
             switch settings.cookies {
             case .none: "none"
-            case let .browser(name): "browser:\(name)"
+            case let .browser(name): NetworkOptions.supportedBrowsers.contains(name) ? "browser:\(name)" : "none"
             case .file: "file"
             }
         } set: { choice in

@@ -467,6 +467,23 @@ struct ReviewM4InputTests {
         #expect(!arguments.contains("--limit-rate") && !arguments.contains("--proxy") && !arguments.contains { $0.hasPrefix("%(title.") })
     }
 
+    @Test func cookiesOnlyFromBrowsersYtDlpCanRead() {
+        var network = NetworkOptions()
+        network.cookies = .browser("firefox")
+        #expect(ArgumentBuilder.networkArguments(network).contains("firefox"))
+        network.cookies = .browser("arc")
+        #expect(ArgumentBuilder.networkArguments(network).isEmpty)
+    }
+
+    @Test func aMissingTabIsNamedCorrectly() throws {
+        let videos = try #require(ErrorInterpreter.diagnose(line: "ERROR: [youtube:tab] @x: This channel does not have a videos tab"))
+        #expect(videos.title == "No Videos tab" && videos.action == .useReleasesTab)
+        let releases = try #require(ErrorInterpreter.diagnose(line: "ERROR: [youtube:tab] @x: This channel does not have a releases tab"))
+        #expect(releases.title == "No Releases tab" && releases.message.contains("Releases") && releases.action == .none)
+        let live = try #require(ErrorInterpreter.diagnose(line: "ERROR: [youtube:tab] @x: This channel does not have a streams tab"))
+        #expect(live.title == "No Live tab")
+    }
+
     // MARK: 14 and 15
 
     @Test func expectedQualityOfLists() throws {

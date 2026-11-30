@@ -231,7 +231,10 @@ final class AppModel: SmartFieldHost {
     func add(_ planned: [PlannedDownload]) async -> Bool {
         let review = Intake.review(planned, jobs: jobs)
         var ready: [PlannedDownload] = []
-        var again = review.again
+        var again: [Intake.Again] = []
+        for item in review.again {
+            again.append(Intake.Again(planned: await withFreeName(item.planned, waiting: []).plan, date: item.date))
+        }
         for plan in review.ready {
             let (checked, existing) = await withFreeName(plan, waiting: ready)
             if let existing {
@@ -242,11 +245,7 @@ final class AppModel: SmartFieldHost {
         }
         if !again.isEmpty {
             switch await askAboutRepeats(again, others: ready.count) {
-            case .again:
-                for item in again {
-                    // Replaces the file that is there, if it still is.
-                    ready.append(item.planned.request.replaces == nil ? await withFreeName(item.planned, waiting: ready).plan : item.planned)
-                }
+            case .again: ready += again.map(\.planned)
             case .skip: break
             case .cancel: return false
             }

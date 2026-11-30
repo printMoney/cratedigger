@@ -383,6 +383,7 @@ public enum ArgumentBuilder {
         if let proxy = network.proxy.flatMap(InputCheck.proxy) { args += ["--proxy", proxy] }
         switch network.cookies {
         case .none: break
+        case let .browser(name) where !NetworkOptions.supportedBrowsers.contains(name.lowercased()): break
         case .browser(let name): args += ["--cookies-from-browser", name]
         case .file(let path): args += ["--cookies", path]
         }

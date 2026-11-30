@@ -167,13 +167,21 @@ public struct Diagnosis: Sendable, Equatable, Codable {
     public var extractor: String?
     public var itemID: String?
 
-    public var title: String { kind.title }
-    public var action: ErrorAction { kind.action }
+    public var title: String { missingTab.map { "No \($0) tab" } ?? kind.title }
+    public var action: ErrorAction { missingTab == nil ? kind.action : .none }
     public var countsAsSkipped: Bool { kind.countsAsSkipped }
 
     /// One sentence for the user. Unknown errors show yt-dlp's own words.
     public var message: String {
-        kind == .other ? LogLine(line).message : kind.message
+        if let missingTab { return "This channel has no \(missingTab) tab. Pick another one." }
+        return kind == .other ? LogLine(line).message : kind.message
+    }
+
+    /// The channel tab that doesn't exist, unless it is Videos (which has its own advice).
+    private var missingTab: String? {
+        guard kind == .missingChannelTab, let match = line.firstMatch(of: /does not have an? (\w+) tab/) else { return nil }
+        let tab = match.1.lowercased()
+        return tab == "videos" ? nil : ChannelTab(rawValue: tab)?.displayName ?? tab.capitalized
     }
 
     /// Rate limits pause the job before retrying (SPEC §13).

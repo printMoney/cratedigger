@@ -128,6 +128,10 @@ public struct DownloadOptions: Codable, Sendable, Hashable {
 
 /// App-wide network settings (Settings ▸ Network).
 public struct NetworkOptions: Codable, Sendable, Hashable {
+    /// The browsers yt-dlp can read cookies from (`--help`, 2026.11.23); any other name
+    /// would stop every download with a usage error.
+    public static let supportedBrowsers = ["safari", "firefox", "chrome", "edge", "brave", "vivaldi", "opera", "chromium", "whale"]
+
     public enum Cookies: Codable, Sendable, Hashable {
         case none
         /// `--cookies-from-browser <name>` (firefox, chrome, safari, brave, edge, …).
