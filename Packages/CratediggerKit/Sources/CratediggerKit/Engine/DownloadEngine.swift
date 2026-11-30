@@ -86,6 +86,8 @@ public struct DownloadJob: Sendable, Equatable, Codable, Identifiable {
     public var retryIDs: [String]?
     /// Where this job's partial files are (the setting may change while it is paused).
     public var partialFolder: String?
+    /// Was running or waiting when the app ended: offered again at the next launch.
+    public var interrupted: Bool?
 
     public init(id: UUID = UUID(), request: JobRequest, title: String, createdAt: Date = Date(),
                 expectedEntryIDs: [String]? = nil, thumbnailURL: URL? = nil) {
@@ -190,6 +192,8 @@ public actor DownloadEngine {
     private var itemSource: [UUID: String] = [:]
     private var lastEmit: [UUID: Date] = [:]
     private var wakeTask: Task<Void, Never>?
+    /// The app is quitting: nothing new starts.
+    private var stopping = false
 
     public init(settings: EngineSettings, now: @escaping @Sendable () -> Date = { Date() }) {
         self.settings = settings
@@ -209,10 +213,14 @@ public actor DownloadEngine {
         return job.id
     }
 
-    /// Jobs from a previous launch: running ones come back paused (SPEC §5: offer to resume).
+    /// Jobs from a previous launch: running and waiting ones come back paused and marked, so
+    /// the app can offer to resume them (SPEC §5); nothing starts on its own.
     public func restore(_ saved: [DownloadJob]) {
         for var job in saved where jobs[job.id] == nil {
-            if job.state.isRunning { job.state = .paused }
+            if job.state.isRunning || job.state == .queued {
+                job.state = .paused
+                job.interrupted = true
+            }
             job.fraction = nil
             job.speed = nil
             job.eta = nil
@@ -237,6 +245,54 @@ public actor DownloadEngine {
         schedule()
     }
 
+    /// Everything that runs or waits (menu bar "Pause All").
+    public func pauseAll() {
+        for id in order where jobs[id].map({ $0.state.isRunning || $0.state == .queued }) == true { pause(id) }
+    }
+
+    public func resumeAll() {
+        for id in order where jobs[id]?.state == .paused { resume(id) }
+    }
+
+    /// Jobs the last launch left unfinished; a rate limit's waiting time still counts.
+    public func resumeInterrupted() {
+        for id in order {
+            guard var job = jobs[id], job.interrupted == true, job.state == .paused else { continue }
+            job.state = .queued
+            job.interrupted = nil
+            if let resumeAt = job.resumeAt, resumeAt <= now() { job.resumeAt = nil }
+            store(job, force: true)
+        }
+        schedule()
+    }
+
+    /// "Not now": they stay paused and aren't offered again.
+    public func dismissInterrupted() {
+        for id in order {
+            guard var job = jobs[id], job.interrupted == true else { continue }
+            job.interrupted = nil
+            store(job, force: true)
+        }
+    }
+
+    /// Quitting: yt-dlp stops cleanly (partial files stay), and the jobs are offered again at
+    /// the next launch. Returns when no process is left.
+    public func stopForQuit(within limit: Duration = .seconds(6)) async {
+        stopping = true
+        for id in order {
+            guard var job = jobs[id], job.state.isRunning || job.state == .queued else { continue }
+            job.interrupted = true
+            jobs[id] = job
+            pause(id)
+        }
+        let clock = ContinuousClock()
+        let deadline = clock.now + limit
+        while !running.isEmpty, clock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+        for handle in running.values { handle.forceStop() }
+        let last = clock.now + .seconds(2)
+        while !running.isEmpty, clock.now < last { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
     public func pause(_ id: UUID) {
         guard var job = jobs[id] else { return }
         if let handle = running[id] {
@@ -256,6 +312,7 @@ public actor DownloadEngine {
         job.failures = []
         job.diagnosis = nil
         job.hiddenFromQueue = nil
+        job.interrupted = nil
         store(job, force: true)
         schedule()
     }
@@ -377,6 +434,7 @@ public actor DownloadEngine {
     // MARK: - Running
 
     private func schedule() {
+        guard !stopping else { return }
         let current = now()
         var free = settings.parallelJobs - running.count
         var nextWake: Date?
@@ -536,6 +594,12 @@ public actor DownloadEngine {
             job.fraction = progress.fraction
             job.speed = progress.speed
             job.eta = progress.eta
+            // The cover is prepared before the download: from here on it is downloading.
+            if job.state == .processing, progress.status != .finished {
+                job.state = .downloading
+                job.activity = nil
+                important = true
+            }
         case let .postprocess(step):
             guard step.status == .started else { break }
             job.activity = step.activity

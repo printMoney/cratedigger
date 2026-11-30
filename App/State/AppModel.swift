@@ -26,7 +26,7 @@ enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
 }
 
 enum SettingsPane: String, Hashable {
-    case music, video, network, tools, advanced
+    case general, music, video, network, tools, advanced
 }
 
 /// A question or message for the main window; several wait in line.
@@ -59,8 +59,20 @@ final class AppModel: SmartFieldHost {
     private(set) var engine: DownloadEngine
     private(set) var probeService: ProbeService
     private(set) var jobs: [DownloadJob] = []
+    /// The queue in numbers (menu bar, Dock, badge).
+    private(set) var summary = QueueSummary([])
+    /// "Looking at the link…" in the menu bar panel.
+    private(set) var isQuickAdding = false
+    // What the app delegate does with news.
+    @ObservationIgnored var notify: (DownloadNotice) -> Void = { _ in }
+    @ObservationIgnored var tell: (_ title: String, _ body: String) -> Void = { _, _ in }
+    @ObservationIgnored var summaryChanged: (QueueSummary) -> Void = { _ in }
+    /// Opens the main window's scene (SwiftUI's `openWindow`).
+    @ObservationIgnored var openMainWindow: (() -> Void)?
+    private var offeredResume = false
+    private var isQuitting = false
     var selection: SidebarItem? = .downloads
-    var settingsPane = DemoOptions.settingsTab.flatMap(SettingsPane.init(rawValue:)) ?? .music
+    var settingsPane = DemoOptions.settingsTab.flatMap(SettingsPane.init(rawValue:)) ?? .general
     var showsFinishedToday = true
     /// A job to scroll to and highlight (duplicate links focus their job).
     var highlightedJob: UUID?
@@ -99,7 +111,9 @@ final class AppModel: SmartFieldHost {
     }
 
     /// Queued and running jobs (the sidebar badge).
-    var activeCount: Int { jobs.filter { !$0.state.isFinished && $0.state != .paused }.count }
+    var activeCount: Int { summary.active }
+    /// Jobs the last launch left unfinished.
+    var interruptedCount: Int { jobs.count { $0.interrupted == true && $0.state == .paused } }
     var readyToDownload: Bool { tools.allRunning && !tools.isInstalling }
 
     // MARK: - Launch
@@ -118,6 +132,9 @@ final class AppModel: SmartFieldHost {
             jobs = loaded.jobs.filter { !known.contains($0.id) } + jobs
             listLoaded = true
             await engine.restore(loaded.jobs)
+            jobs = await engine.allJobs()
+            updateSummary()
+            offerToResume()
             if let damaged = loaded.damagedFile {
                 say("The list of downloads was damaged",
                     loaded.jobs.isEmpty
@@ -158,6 +175,82 @@ final class AppModel: SmartFieldHost {
         }
     }
 
+    // MARK: - Windows, menu bar, quitting
+
+    var isMainWindowOpen: Bool { NSApp.windows.contains { $0.isMainDownloadsWindow && ($0.isVisible || $0.isMiniaturized) } }
+
+    func showMainWindow() {
+        NSApp.setActivationPolicy(.regular)
+        if let window = NSApp.windows.first(where: { $0.isMainDownloadsWindow && ($0.isVisible || $0.isMiniaturized) }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openMainWindow?()
+        }
+        NSApp.activate()
+    }
+
+    /// SPEC §5: what didn't finish last time is offered, once a window is there to ask in
+    /// (the menu bar panel offers it too).
+    func offerToResume() {
+        let count = interruptedCount
+        guard listLoaded, !offeredResume, count > 0, isMainWindowOpen else { return }
+        offeredResume = true
+        Task {
+            let answer = await ask(count == 1 ? "Continue the unfinished download?" : "Continue \(count) unfinished downloads?",
+                                   "They were running when Cratedigger ended last time and continue where they stopped.",
+                                   [.init(title: "Continue")], dismissTitle: "Not Now")
+            if answer == 0 { resumeInterrupted() } else { dismissInterrupted() }
+        }
+    }
+
+    func resumeInterrupted() { let engine = engine; Task { await engine.resumeInterrupted() } }
+    func dismissInterrupted() { let engine = engine; Task { await engine.dismissInterrupted() } }
+    func pauseAll() { let engine = engine; Task { await engine.pauseAll() } }
+    func resumeAll() { let engine = engine; Task { await engine.resumeAll() } }
+
+    /// Quitting: what stops every download cleanly and saves the list, off the main thread.
+    /// From here on nothing else writes the list.
+    func stopForQuit() -> @Sendable () async -> Void {
+        isQuitting = true
+        let (engine, file, unreadable, mayWrite) = (engine, store.file, unreadableJobs, listLoaded)
+        return {
+            await engine.stopForQuit()
+            if mayWrite { try? JobStore.write(await engine.allJobs(), keeping: unreadable, to: file) }
+        }
+    }
+
+    /// Menu bar and hotkey: the user just asked for the clipboard's link.
+    func downloadClipboard(as format: OutputFormat? = nil) {
+        let pasteboard = NSPasteboard.general
+        let urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] ?? []).filter { !$0.isFileURL }.map(\.absoluteString)
+        quickAdd(urls.isEmpty ? pasteboard.string(forType: .string) ?? "" : urls.joined(separator: " "), format: format)
+    }
+
+    /// Reads the links, queues them and says what happened in a notification.
+    func quickAdd(_ text: String, format: OutputFormat? = nil) {
+        guard readyToDownload else {
+            tell("Cratedigger isn't ready yet", "Open it to set up the helper tools.")
+            return
+        }
+        guard !isQuickAdding else { return }
+        isQuickAdding = true
+        Task {
+            let (planned, unreadable) = await field.planQuickly(text, format: format)
+            isQuickAdding = false
+            if planned.isEmpty, unreadable.isEmpty { tell("No link found", "Copy a link from your browser first.") }
+            for item in unreadable { tell("Couldn't read the link", "\(item.diagnosis.message)\n\(item.url.absoluteString)") }
+            guard !planned.isEmpty else { return }
+            let known = Intake.review(planned, jobs: jobs)
+            let titles = planned.map(\.title).joined(separator: ", ")
+            if known.ready.isEmpty, known.again.isEmpty {
+                tell("Already in the queue", titles)
+            } else if await add(planned) {
+                tell(planned.count == 1 ? "Download added" : "\(planned.count) downloads added", titles)
+            }
+        }
+    }
+
     // MARK: - Questions
 
     func say(_ title: String, _ message: String) {
@@ -165,13 +258,15 @@ final class AppModel: SmartFieldHost {
     }
 
     /// The index of the chosen answer, or nil for Cancel.
-    func ask(_ title: String, _ message: String, _ choices: [AppAlert.Choice]) async -> Int? {
+    func ask(_ title: String, _ message: String, _ choices: [AppAlert.Choice], dismissTitle: String = "Cancel") async -> Int? {
         await withCheckedContinuation { continuation in
-            show(AppAlert(title: title, message: message, choices: choices, dismissTitle: "Cancel") { continuation.resume(returning: $0) })
+            show(AppAlert(title: title, message: message, choices: choices, dismissTitle: dismissTitle) { continuation.resume(returning: $0) })
         }
     }
 
     private func show(_ next: AppAlert) {
+        // Asked from the menu bar or the hotkey: the question needs a window.
+        if started, !isMainWindowOpen { showMainWindow() }
         if alert == nil, waitingAlerts.isEmpty { alert = next } else { waitingAlerts.append(next) }
     }
 
@@ -527,6 +622,7 @@ final class AppModel: SmartFieldHost {
         switch event {
         case let .updated(job):
             if let index = jobs.firstIndex(where: { $0.id == job.id }) {
+                if let notice = DownloadNotice.between(jobs[index], job) { notify(notice) }
                 jobs[index] = job
             } else {
                 jobs.append(job)
@@ -534,7 +630,15 @@ final class AppModel: SmartFieldHost {
         case let .removed(id):
             jobs.removeAll { $0.id == id }
         }
+        updateSummary()
         scheduleSave()
+    }
+
+    private func updateSummary() {
+        let next = QueueSummary(jobs)
+        guard next != summary else { return }
+        summary = next
+        summaryChanged(next)
     }
 
     /// Saves at most every 2 s while jobs change, and once more on quit.
@@ -544,13 +648,13 @@ final class AppModel: SmartFieldHost {
         Task {
             try? await Task.sleep(for: .seconds(2))
             saveScheduled = false
-            guard listLoaded else { return }
+            guard listLoaded, !isQuitting else { return }
             try? await store.save(jobs, keeping: unreadableJobs)
         }
     }
 
     func saveNow() {
-        guard listLoaded else { return }
+        guard listLoaded, !isQuitting else { return }
         try? JobStore.write(jobs, keeping: unreadableJobs, to: store.file)
     }
 }

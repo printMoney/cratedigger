@@ -28,6 +28,15 @@ final class AppSettings {
     var tempFolder: URL? { didSet { store(tempFolder?.path, "tempFolder", changed: tempFolder != oldValue) } }
     /// Cancel keeps partial files, so Retry continues where it stopped.
     var keepPartialFiles: Bool { didSet { store(keepPartialFiles, "keepPartialFiles", changed: keepPartialFiles != oldValue) } }
+    // Settings ▸ General.
+    var showMenuBarIcon: Bool { didSet { store(showMenuBarIcon, "showMenuBarIcon", changed: showMenuBarIcon != oldValue) } }
+    var keepRunning: Bool { didSet { store(keepRunning, "keepRunning", changed: keepRunning != oldValue) } }
+    /// Downloads the clipboard's link from anywhere; nil = off.
+    var hotKey: HotKey? { didSet { store(Self.json(hotKey), "hotKey", changed: hotKey != oldValue) } }
+    var notifyFinished: Bool { didSet { store(notifyFinished, "notifyFinished", changed: notifyFinished != oldValue) } }
+    var notifyFailed: Bool { didSet { store(notifyFailed, "notifyFailed", changed: notifyFailed != oldValue) } }
+    /// Preset of the menu bar's "Download as …".
+    var quickFormat: OutputFormat { didSet { store(quickFormat.rawValue, "quickFormat", changed: quickFormat != oldValue) } }
 
     init() {
         musicFolder = defaults.string(forKey: "musicFolder").map { URL(filePath: $0, directoryHint: .isDirectory) }
@@ -44,6 +53,12 @@ final class AppSettings {
         extraArguments = defaults.string(forKey: "extraArguments") ?? ""
         tempFolder = defaults.string(forKey: "tempFolder").map { URL(filePath: $0, directoryHint: .isDirectory) }
         keepPartialFiles = defaults.bool(forKey: "keepPartialFiles")
+        showMenuBarIcon = defaults.object(forKey: "showMenuBarIcon") as? Bool ?? true
+        keepRunning = defaults.object(forKey: "keepRunning") as? Bool ?? true
+        hotKey = Self.load(HotKey?.self, "hotKey") ?? HotKey.preferred(isTaken: HotKeyCenter.isUsedByMacOS)
+        notifyFinished = defaults.object(forKey: "notifyFinished") as? Bool ?? true
+        notifyFailed = defaults.object(forKey: "notifyFailed") as? Bool ?? true
+        quickFormat = OutputFormat(rawValue: defaults.string(forKey: "quickFormat") ?? "") ?? .m4a
     }
 
     /// Defaults for a new download in this mode (plus the global pace and extra arguments).
@@ -74,7 +89,8 @@ final class AppSettings {
 
     func reset() {
         for key in ["musicFolder", "moviesFolder", "musicOptions", "videoOptions", "parallelJobs", "rateLimit", "proxy",
-                    "cookies", "pace", "extraArguments", "tempFolder", "keepPartialFiles",
+                    "cookies", "pace", "extraArguments", "tempFolder", "keepPartialFiles", "showMenuBarIcon", "keepRunning", "hotKey",
+                    "notifyFinished", "notifyFailed", "quickFormat", "libraryColumns",
                     "musicPreset", "videoPreset", "lastModeForHost", "autoUpdateTools", "toolLocation"] {
             defaults.removeObject(forKey: key)
         }
@@ -91,6 +107,12 @@ final class AppSettings {
         extraArguments = fresh.extraArguments
         tempFolder = fresh.tempFolder
         keepPartialFiles = fresh.keepPartialFiles
+        showMenuBarIcon = fresh.showMenuBarIcon
+        keepRunning = fresh.keepRunning
+        hotKey = fresh.hotKey
+        notifyFinished = fresh.notifyFinished
+        notifyFailed = fresh.notifyFailed
+        quickFormat = fresh.quickFormat
     }
 
     /// Saves real changes only: controls write their value back when Settings opens, and

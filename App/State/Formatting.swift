@@ -86,6 +86,20 @@ extension DownloadJob {
     }
 }
 
+extension OutputFormat {
+    /// "Download as M4A".
+    var shortName: String {
+        switch self {
+        case .m4a: "M4A"
+        case .originalAudio: "Original Audio"
+        case .mp3: "MP3"
+        case .lossless: "ALAC"
+        case .mp4: "MP4"
+        case .originalVideo: "Original Video"
+        }
+    }
+}
+
 extension Pace {
     /// Labels for the pace pickers (Settings ▸ Network and the Options sheet).
     var displayName: String {

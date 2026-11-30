@@ -55,6 +55,7 @@ struct MainView: View {
             tools.launch()
             app.launch()
             pasteMonitor.start(app)
+            app.offerToResume()
         }
         .onDisappear { pasteMonitor.stop() }
         .task {

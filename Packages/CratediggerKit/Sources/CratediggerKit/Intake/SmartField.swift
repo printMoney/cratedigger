@@ -443,6 +443,46 @@ public final class SmartField {
         }
     }
 
+    // MARK: - Menu bar and hotkey
+
+    /// Reads links that were not typed into the field (clipboard) and plans their downloads.
+    /// Without a preset the same rules decide as in the window: site, probe, last mode.
+    public func planQuickly(_ text: String, format chosen: OutputFormat?) async -> (planned: [PlannedDownload], unreadable: [(url: URL, diagnosis: Diagnosis)]) {
+        var planned: [PlannedDownload] = []
+        var unreadable: [(url: URL, diagnosis: Diagnosis)] = []
+        guard let host, case let .links(urls) = LinkExtractor.parse(text) else { return ([], []) }
+        var seen: Set<URL> = []
+        for url in urls where seen.insert(url).inserted {
+            let classification = URLClassifier.classify(url: url)
+            var mode = chosen?.mode ?? ModeRules.mode(for: classification, lastModeForHost: lastMode(for: url))
+            func probe() async throws -> ProbeResult {
+                let format = chosen ?? (mode == .music ? musicFormat : videoFormat)
+                let first = JobPlanner.request(for: classification, probe: nil, format: format, options: host.defaultOptions(for: mode), paths: host.paths)
+                return try await host.probe(url, kind: classification.kind, selection: host.selectionArguments(for: first), progress: { _ in })
+            }
+            do {
+                var result = try await probe()
+                if chosen == nil, ModeRules.mode(for: classification) == nil {
+                    let decided: MediaMode = switch result {
+                    case let .item(item): ModeRules.mode(for: classification, categories: item.categories, channel: item.channel, lastModeForHost: lastMode(for: url))
+                    case let .collection(list): ModeRules.mode(for: classification, channel: list.channel, lastModeForHost: lastMode(for: url))
+                    }
+                    if decided != mode {
+                        mode = decided
+                        if case .item = result { result = try await probe() }
+                    }
+                }
+                let format = chosen ?? (mode == .music ? musicFormat : videoFormat)
+                planned.append(PlannedDownload(
+                    request: JobPlanner.request(for: classification, probe: result, format: format, options: host.defaultOptions(for: mode), paths: host.paths),
+                    probe: result))
+            } catch {
+                unreadable.append((url, Self.diagnosis(of: error)))
+            }
+        }
+        return (planned, unreadable)
+    }
+
     public func reset() {
         detectTask?.cancel()
         text = ""

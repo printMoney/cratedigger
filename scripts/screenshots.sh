@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Takes the SPEC §16 screenshots of the Debug app into docs/screenshots/: main window
-# empty, a channel detected, the queue running, the Library, Settings (Music, Network, Advanced).
+# empty, a channel detected, the queue running, the menu bar panel, the Library, Settings
+# (General, Music, Network, Advanced).
 # Real network (probe and a 3-track download) inside build/home-shots, never the user's
 # own folders. Only our own windows are captured (build/bin/winid + screencapture -l).
 #   scripts/screenshots.sh                         all of them
@@ -35,7 +36,7 @@ if [[ ! -d "$SHOTS_HOME/Application Support/tools" ]]; then
 fi
 
 window() { # $1 = process ID (never another Cratedigger's window), $2 = text the line must contain
-  "$BUILD_DIR/bin/winid" Cratedigger "$1" | awk -v f="$2" '$2 == 0 && index($0, f) { print $1; exit }'
+  "$BUILD_DIR/bin/winid" Cratedigger "$1" | awk -v f="$2" 'index($0, f) { print $1; exit }'
 }
 
 shoot() { # name, seconds to wait, window title, app arguments…
@@ -65,7 +66,9 @@ shoot main-empty 3 "Downloads"
 shoot channel-detected 15 "Downloads" --demo-paste "$CHANNEL" --demo-mode music
 shoot queue-running 16 "Downloads" --demo-paste "$CHANNEL" --demo-mode music --demo-max 3 --demo-download
 shoot library 4 "Library" --demo-tab library # the files the queue shot finished
-shoot settings 4 "Music" --demo-open-settings
+shoot menu-bar-panel 16 "Menu Bar Panel" --demo-paste "$CHANNEL" --demo-mode music --demo-max 3 --demo-download --demo-panel --demo-clipboard-link
+shoot settings 4 "Music" --demo-settings-tab music
+shoot settings-general 4 "General" --demo-settings-tab general
 shoot settings-network 4 "Network" --demo-settings-tab network
 shoot settings-advanced 4 "Advanced" --demo-settings-tab advanced
 say "SCREENSHOTS OK"

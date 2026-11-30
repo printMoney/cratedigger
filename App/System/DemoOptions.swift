@@ -1,12 +1,17 @@
 import AppKit
 import CratediggerKit
 import Foundation
+import SwiftUI
 
 /// DEBUG-only launch arguments that put the UI into a state for screenshots and
 /// checks without clicking (docs/PLAN.md, "Screenshots"). Release builds ignore them.
 ///   --demo-auto-install       start the first-run install right away
 ///   --demo-open-settings      open the Settings window
-///   --demo-settings-tab <tab> open Settings on music|video|network|tools|advanced
+///   --demo-settings-tab <tab> open Settings on general|music|video|network|tools|advanced
+///   --demo-panel              the menu bar panel in a window (the real one needs a click)
+///   --demo-clipboard-link     the panel as if a link were in the clipboard
+///   --demo-notifications      real notifications although this is a test home
+///   --demo-quit-yes           answer the quit question with Quit
 ///   --demo-paste <text>       put text into the smart field (real detection and probe)
 ///   --demo-download           press Download once the link is recognised
 ///   --demo-max <n>            limit the download to n items
@@ -18,6 +23,9 @@ enum DemoOptions {
     static var autoInstall: Bool { arguments.contains("--demo-auto-install") }
     static var openSettings: Bool { arguments.contains("--demo-open-settings") || settingsTab != nil }
     static var settingsTab: String? { value(after: "--demo-settings-tab") }
+    static var notifications: Bool { arguments.contains("--demo-notifications") }
+    static var confirmsQuit: Bool { arguments.contains("--demo-quit-yes") }
+    static var clipboardLink: Bool { arguments.contains("--demo-clipboard-link") }
 
     static func value(after flag: String) -> String? {
         guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
@@ -28,6 +36,7 @@ enum DemoOptions {
         // Screenshots look like real use only when the window is active.
         if arguments.contains(where: { $0.hasPrefix("--demo-") }) { NSApplication.shared.activate() }
         if let tab = value(after: "--demo-tab").flatMap(SidebarItem.init(rawValue:)) { app.selection = tab }
+        if arguments.contains("--demo-panel") { showPanel(app) }
         guard let text = value(after: "--demo-paste") else { return }
         app.field.text = text
         Task {
@@ -39,10 +48,26 @@ enum DemoOptions {
             app.field.download()
         }
     }
+    private static func showPanel(_ app: AppModel) {
+        let view = MenuBarPanel().environment(app).environment(app.tools).environment(app.settings).ignoresSafeArea()
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = "Menu Bar Panel"
+        window.styleMask = [.titled, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.level = .floating
+        window.makeKeyAndOrderFront(nil)
+        panel = window
+    }
+
+    private static var panel: NSWindow?
     #else
     static let autoInstall = false
     static let openSettings = false
     static let settingsTab: String? = nil
+    static let notifications = false
+    static let confirmsQuit = false
+    static let clipboardLink = false
     static func applyLaunchState(to app: AppModel) {}
     #endif
 }

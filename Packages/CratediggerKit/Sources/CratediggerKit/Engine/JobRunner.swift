@@ -10,7 +10,13 @@ public final class ProcessHandle: @unchecked Sendable {
 
     public init() {}
 
-    func started(_ pid: pid_t) { lock.withLock { self.pid = pid } }
+    func started(_ pid: pid_t) {
+        lock.withLock {
+            self.pid = pid
+            // Paused or cancelled in the moment before the process existed.
+            if interruptedFlag, !finished { Darwin.kill(pid, SIGINT) }
+        }
+    }
     func ended() { lock.withLock { finished = true } }
 
     /// True once `interrupt()` was called.
