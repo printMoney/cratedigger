@@ -80,6 +80,12 @@ public struct DownloadJob: Sendable, Equatable, Codable, Identifiable {
     public var retryCounts: [String: Int]?
     /// Items counted as skipped, so a resumed run doesn't count them twice.
     public var skippedIDs: [String]?
+    /// Taken off the queue, but its files stay in the Library.
+    public var hiddenFromQueue: Bool?
+    /// "Retry failed items": only these, until the next run has ended.
+    public var retryIDs: [String]?
+    /// Where this job's partial files are (the setting may change while it is paused).
+    public var partialFolder: String?
 
     public init(id: UUID = UUID(), request: JobRequest, title: String, createdAt: Date = Date(),
                 expectedEntryIDs: [String]? = nil, thumbnailURL: URL? = nil) {
@@ -105,7 +111,8 @@ public struct DownloadJob: Sendable, Equatable, Codable, Identifiable {
     /// What this job will actually download: the list minus what the archive has,
     /// limited by the item picker and "stop after" (3 of a 243-video channel is 3).
     public var targetCount: Int? {
-        guard var count = totalCount ?? request.itemCount else { return nil }
+        // Of a list of lists only the albums are known, not how many tracks they hold.
+        guard !request.isListOfLists, var count = totalCount ?? request.itemCount else { return nil }
         if let ids = request.options.filters.selectedIDs { count = min(count, ids.count) }
         count -= alreadyInArchive
         if let max = request.options.filters.maxDownloads, max > 0 { count = min(count, max) }
@@ -174,7 +181,12 @@ public actor DownloadEngine {
     private var cancelRequested: Set<UUID> = []
     private var removeRequested: Set<UUID> = []
     /// Output of the current run only: retries and messages are decided from it.
+    /// Errors and warnings of the current run.
     private var runLines: [UUID: [String]] = [:]
+    /// Jobs whose current run reached at least one item.
+    private var sawItems: Set<UUID> = []
+    /// Jobs whose current item really downloaded something (an existing file shows no progress).
+    private var sawProgress: Set<UUID> = []
     private var itemSource: [UUID: String] = [:]
     private var lastEmit: [UUID: Date] = [:]
     private var wakeTask: Task<Void, Never>?
@@ -243,13 +255,18 @@ public actor DownloadEngine {
         job.resumeAt = nil
         job.failures = []
         job.diagnosis = nil
+        job.hiddenFromQueue = nil
         store(job, force: true)
         schedule()
     }
 
-    /// Starts a failed or finished job again from scratch (new arguments, fresh retries).
+    /// Starts a failed, cancelled or finished job again (new arguments, fresh retries). A
+    /// list that mostly worked only gets its failed items.
     public func retry(_ id: UUID) {
         guard var job = jobs[id], running[id] == nil else { return }
+        let failedIDs = job.failures.compactMap(\.itemID)
+        job.retryIDs = job.request.kind.isCollection && !failedIDs.isEmpty && failedIDs.count == job.failures.count ? failedIDs : nil
+        job.hiddenFromQueue = nil
         job.state = .queued
         job.arguments = []
         job.retries = 0
@@ -258,6 +275,28 @@ public actor DownloadEngine {
         job.resumeAt = nil
         job.failures = []
         job.diagnosis = nil
+        store(job, force: true)
+        schedule()
+    }
+
+    /// Retry with something changed first: another folder, Gentle pace … (SPEC §13 buttons).
+    public func retry(_ id: UUID, relaxedFormat: Bool = false, changing change: @Sendable (inout JobRequest) -> Void) {
+        guard var job = jobs[id], running[id] == nil else { return }
+        change(&job.request)
+        jobs[id] = job
+        retry(id)
+        if relaxedFormat { jobs[id]?.relaxedFormat = true }
+    }
+
+    /// Waits, then continues at Gentle pace (rate limits).
+    public func retryGently(_ id: UUID, after minutes: Int) {
+        guard var job = jobs[id], running[id] == nil else { return }
+        job.request.options.pace = .gentle
+        job.state = .queued
+        job.failures = []
+        job.diagnosis = nil
+        job.hiddenFromQueue = nil
+        job.resumeAt = minutes > 0 ? now().addingTimeInterval(Double(minutes) * 60) : nil
         store(job, force: true)
         schedule()
     }
@@ -276,8 +315,9 @@ public actor DownloadEngine {
         }
     }
 
-    /// Removes a job and its partial files. A running job is stopped first and
-    /// disappears when its process has ended (its slot is released there).
+    /// Takes a job off the list with its partial files and log. Files it finished stay in
+    /// the Library and on disk; only a job without any is forgotten. A running job is
+    /// stopped first and leaves when its process has ended (its slot is released there).
     public func remove(_ id: UUID) {
         if let handle = running[id] {
             removeRequested.insert(id)
@@ -285,7 +325,26 @@ public actor DownloadEngine {
             escalate(id, handle)
             return
         }
-        drop(id)
+        takeOffList(id)
+    }
+
+    private func takeOffList(_ id: UUID) {
+        guard var job = jobs[id] else { return }
+        guard !job.finished.isEmpty else { return drop(id) }
+        removeTempFolder(id)
+        try? FileManager.default.removeItem(at: logFile(for: job))
+        logs[id] = nil
+        if !job.state.isFinished {
+            job.state = .cancelled
+            job.finishedAt = now()
+        }
+        job.fraction = nil
+        job.speed = nil
+        job.eta = nil
+        job.activity = nil
+        job.resumeAt = nil
+        job.hiddenFromQueue = true
+        store(job, force: true)
     }
 
     private func drop(_ id: UUID) {
@@ -302,6 +361,8 @@ public actor DownloadEngine {
     public func forget(files: Set<String>, in id: UUID) {
         guard var job = jobs[id] else { return }
         job.finished.removeAll { files.contains($0.filepath) }
+        // Off the queue and nothing left in the Library: nothing to remember.
+        if job.finished.isEmpty, job.hiddenFromQueue == true { return drop(id) }
         store(job, force: true)
     }
 
@@ -361,25 +422,18 @@ public actor DownloadEngine {
             finish(id, exit: nil, launchFailure: nil)
             return
         }
-        let temp = settings.paths.partialFolder(forJob: id)
-        let context = BuildContext(tools: settings.tools, coverHookExecutable: settings.coverHookExecutable,
-                                   tempFolder: temp.path, hardwareAV1: settings.hardwareAV1, network: settings.network)
-        // The command is rebuilt for every run, never reused from an earlier one: the app may
-        // have moved, settings may have changed, and "stop after N" counts only what is left.
-        var request = job.request
-        if let max = request.options.filters.maxDownloads, max > 0, !job.finished.isEmpty {
-            let left = max - job.finished.count
-            guard left > 0 else {
-                jobs[id] = job
-                finish(id, exit: ProcessExit(status: 0, signaled: false), launchFailure: nil)
-                return
-            }
-            request.options.filters.maxDownloads = left
+        let temp = partialFolder(of: job)
+        job.partialFolder = temp.path
+        // "Stop after N" with N done and nothing left to retry.
+        if job.retryIDs == nil, let max = job.request.options.filters.maxDownloads, max > 0, job.finished.count >= max {
+            jobs[id] = job
+            finish(id, exit: ProcessExit(status: 0, signaled: false), launchFailure: nil)
+            return
         }
+        let arguments: [String]
         do {
-            var arguments = try ArgumentBuilder.arguments(for: request, context: context)
-            if job.relaxedFormat == true { arguments = ArgumentBuilder.relaxingFormat(arguments) ?? arguments }
-            job.arguments = arguments
+            arguments = try builtArguments(for: job)
+            job.arguments = ArgumentBuilder.redacted(arguments)
         } catch {
             let reason = error == .invalidExtraArguments
                 ? "ERROR: The extra yt-dlp arguments can't be read (check the quotes)."
@@ -393,10 +447,13 @@ public actor DownloadEngine {
         if let expected = job.expectedEntryIDs, job.request.usesArchive {
             // What the archive had before this job: its own downloads don't count.
             let own = Set(job.finished.map(\.id))
-            job.alreadyInArchive = ArchiveFile.count(of: expected.filter { !own.contains($0) }, in: job.request.archiveFile)
+            let wanted = job.request.options.filters.selectedIDs.map(Set.init)
+            job.alreadyInArchive = ArchiveFile.count(of: expected.filter { !own.contains($0) && wanted?.contains($0) != false },
+                                                     in: job.request.archiveFile)
         }
         jobs[id] = job
         runLines[id] = []
+        sawItems.remove(id)
         if logs[id] == nil, let saved = savedLog(for: job) { logs[id] = saved } // runs from earlier launches
         logs[id, default: JobLog()].append("$ " + ArgumentBuilder.commandLine(arguments: job.arguments, tools: settings.tools))
 
@@ -406,7 +463,7 @@ public actor DownloadEngine {
         do {
             // Start yt-dlp from its own version folder (behind the tools/yt-dlp symlink), so
             // a tool update during the download can't pull the folder out from under it.
-            exit = try await JobRunner.run(executable: URL(filePath: settings.tools.ytDlp).resolvingSymlinksInPath(), arguments: job.arguments,
+            exit = try await JobRunner.run(executable: URL(filePath: settings.tools.ytDlp).resolvingSymlinksInPath(), arguments: arguments,
                                            environment: JobRunner.environment(for: settings.tools), handle: handle) { sink.yield($0) }
         } catch {
             sink.finish()
@@ -419,13 +476,51 @@ public actor DownloadEngine {
         finish(id, exit: exit, launchFailure: nil)
     }
 
+    /// The command is rebuilt for every run, never reused from an earlier one: the app may
+    /// have moved, settings may have changed, and "stop after N" counts only what is left.
+    private func builtArguments(for job: DownloadJob) throws(ArgumentBuilderError) -> [String] {
+        let context = BuildContext(tools: settings.tools, coverHookExecutable: settings.coverHookExecutable,
+                                   tempFolder: partialFolder(of: job).path, hardwareAV1: settings.hardwareAV1, network: settings.network)
+        var request = job.request
+        if let failed = job.retryIDs {
+            request.options.filters.selectedIDs = failed
+            request.options.filters.maxDownloads = nil
+        } else if let max = request.options.filters.maxDownloads, max > 0, !job.finished.isEmpty {
+            request.options.filters.maxDownloads = Swift.max(1, max - job.finished.count)
+        }
+        // A replacement is downloaded next to the old file and takes its place at the end.
+        if let old = request.replaces { request.fileName = Self.replacementName(for: old, job: job.id) }
+        let built = try ArgumentBuilder.arguments(for: request, context: context)
+        return job.relaxedFormat == true ? ArgumentBuilder.relaxingFormat(built) ?? built : built
+    }
+
+    /// What a run of this job would use right now, with the current network settings ("Copy Command").
+    public func arguments(for id: UUID) -> [String]? {
+        jobs[id].flatMap { try? builtArguments(for: $0) }
+    }
+
     private func apply(_ line: String, to id: UUID) {
-        logs[id, default: JobLog()].append(line)
-        runLines[id, default: []].append(line)
+        let event = LineProtocolParser.parse(line)
+        // Protocol lines are not log (SPEC §11): one readable line per item instead.
+        switch event {
+        case let .log(log):
+            logs[id, default: JobLog()].append(ArgumentBuilder.redactedLine(line))
+            if log.level != .info { runLines[id, default: []].append(line) }
+            if let count = runLines[id]?.count, count > 4_000 { runLines[id]?.removeFirst(count - 3_000) }
+        case let .item(item):
+            let number = item.playlistIndex.map { "\($0)\(item.entryCount.map { " of \($0)" } ?? ""): " } ?? ""
+            logs[id, default: JobLog()].append("[item] \(number)\(item.title ?? "?") (\(item.id ?? "?"))")
+        case let .done(done):
+            logs[id, default: JobLog()].append("[done] \(done.filepath ?? "?")")
+        case .progress, .postprocess:
+            break
+        }
         guard var job = jobs[id] else { return }
         var important = false
-        switch LineProtocolParser.parse(line) {
+        switch event {
         case let .item(item):
+            sawItems.insert(id)
+            sawProgress.remove(id)
             job.currentIndex = item.playlistIndex ?? (job.currentIndex.map { $0 + 1 } ?? 1)
             job.totalCount = item.entryCount ?? job.totalCount ?? (job.request.kind.isCollection ? job.request.itemCount : 1)
             job.currentTitle = item.title
@@ -437,6 +532,7 @@ public actor DownloadEngine {
             itemSource[id] = item.webpageURL
             important = true
         case let .progress(progress):
+            sawProgress.insert(id)
             job.fraction = progress.fraction
             job.speed = progress.speed
             job.eta = progress.eta
@@ -448,14 +544,28 @@ public actor DownloadEngine {
         case let .done(done):
             let format = ArgumentBuilder.effectiveFormat(for: job.request)
             let verdict = done.quality(for: format)
-            let item = FinishedItem(id: done.id ?? UUID().uuidString, title: done.title ?? job.currentTitle ?? job.title,
-                                    filepath: done.filepath ?? "", ext: done.ext, sourceAudioCodec: done.acodec,
-                                    badge: verdict.badge, isReencode: verdict.isReencode, playable: nil,
-                                    page: itemSource[id], size: Self.size(of: done.filepath), finishedAt: now())
-            job.finished.append(item)
+            var filepath = done.filepath ?? ""
+            if let old = job.request.replaces, !filepath.isEmpty {
+                filepath = Self.takePlace(of: old, with: filepath, temporaryName: Self.replacementName(for: old, job: id))
+            }
             job.fraction = nil
             job.activity = nil
-            if let path = done.filepath, !path.isEmpty {
+            if !sawProgress.contains(id), let itemID = done.id, let owner = otherOwner(of: filepath, than: itemID, format: job.request.format, replacing: job.request.replaces) {
+                // yt-dlp found a file with this name and kept it: nothing new was downloaded.
+                job.failures.append(ItemFailure(itemID: itemID, diagnosis: Diagnosis(
+                    kind: .other, line: "ERROR: “\(URL(filePath: filepath).lastPathComponent)” already belongs to “\(owner)”. Turn on “Add the video ID” to keep both.")))
+                important = true
+                break
+            }
+            let item = FinishedItem(id: done.id ?? UUID().uuidString, title: done.title ?? job.currentTitle ?? job.title,
+                                    filepath: filepath, ext: done.ext, sourceAudioCodec: done.acodec,
+                                    badge: verdict.badge, isReencode: verdict.isReencode, playable: nil,
+                                    page: itemSource[id], size: Self.size(of: filepath), finishedAt: now())
+            // Downloaded again: the newer entry is the one that counts.
+            job.finished.removeAll { $0.filepath == filepath }
+            job.finished.append(item)
+            if !filepath.isEmpty {
+                let path = filepath
                 WhereFroms.set([itemSource[id] ?? job.request.url.absoluteString], on: path)
                 let ffprobe = settings.tools.ffprobe
                 Task {
@@ -492,6 +602,48 @@ public actor DownloadEngine {
         store(job, force: important)
     }
 
+    /// The title of a different download that already owns this file.
+    private func otherOwner(of filepath: String, than itemID: String, format: OutputFormat, replacing: String?) -> String? {
+        guard !filepath.isEmpty, filepath != replacing else { return nil }
+        for job in jobs.values {
+            if let item = job.finished.first(where: { $0.filepath == filepath }), item.id != itemID || job.request.format != format {
+                return item.title
+            }
+        }
+        return nil
+    }
+
+    /// "Song ~1A2B3C4D": what a replacement is called while it is downloaded.
+    static func replacementName(for old: String, job id: UUID) -> String {
+        var base = URL(filePath: old).deletingPathExtension().lastPathComponent
+        while base.utf8.count > 200 { base.removeLast() }
+        return "\(base) ~\(id.uuidString.prefix(8))"
+    }
+
+    /// The finished replacement (and its cover or subtitle files) takes the old file's
+    /// place. Until this moment the old file was untouched. Returns the final path.
+    static func takePlace(of old: String, with new: String, temporaryName: String) -> String {
+        let files = FileManager.default
+        let oldBase = URL(filePath: old).deletingPathExtension().lastPathComponent
+        let folder = URL(filePath: new).deletingLastPathComponent()
+        var final = new
+        for name in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(temporaryName + ".") {
+            let source = folder.appending(path: name)
+            let target = folder.appending(path: oldBase + name.dropFirst(temporaryName.count))
+            do {
+                if files.fileExists(atPath: target.path) {
+                    _ = try files.replaceItemAt(target, withItemAt: source, options: .usingNewMetadataOnly)
+                } else {
+                    try files.moveItem(at: source, to: target)
+                }
+                if source.path == new { final = target.path }
+            } catch {
+                continue // keeps its own name: nothing is lost
+            }
+        }
+        return final
+    }
+
     private func setPlayable(_ playable: Bool, item: String, filepath: String, in id: UUID) {
         guard var job = jobs[id], let index = job.finished.firstIndex(where: { $0.id == item && $0.filepath == filepath }) else { return }
         job.finished[index].playable = playable
@@ -517,11 +669,12 @@ public actor DownloadEngine {
         if removeRequested.remove(id) != nil || jobs[id] == nil {
             pauseRequested.remove(id)
             cancelRequested.remove(id)
-            if jobs[id] != nil { drop(id) }
+            takeOffList(id)
             schedule()
             return
         }
         guard var job = jobs[id] else { return }
+        job.retryIDs = nil
         job.fraction = nil
         job.speed = nil
         job.eta = nil
@@ -545,8 +698,7 @@ public actor DownloadEngine {
             job.diagnosis = launchFailure
         } else if succeeded {
             job.finishedAt = now()
-            let sawItems = lines.contains { $0.hasPrefix(LineProtocolParser.itemPrefix) }
-            if job.request.kind.isCollection, !sawItems, job.finished.isEmpty, job.alreadyInArchive == 0,
+            if job.request.kind.isCollection, !sawItems.contains(id), job.finished.isEmpty, job.alreadyInArchive == 0,
                job.expectedEntryIDs?.isEmpty ?? true {
                 // yt-dlp ends "successfully" on an empty list (e.g. a "Topic" channel's uploads).
                 job.state = .failed
@@ -612,7 +764,18 @@ public actor DownloadEngine {
         running[id] === handle
     }
 
+    /// The job keeps the partial folder it started with. Only a folder named after the job
+    /// is ever used or deleted, whatever the saved job says.
+    private func partialFolder(of job: DownloadJob) -> URL {
+        if let saved = job.partialFolder.map({ URL(filePath: $0, directoryHint: .isDirectory) }),
+           saved.lastPathComponent == job.id.uuidString, FileManager.default.fileExists(atPath: saved.path) {
+            return saved
+        }
+        return settings.paths.partialFolder(forJob: job.id)
+    }
+
     private func removeTempFolder(_ id: UUID) {
+        if let job = jobs[id] { try? FileManager.default.removeItem(at: partialFolder(of: job)) }
         try? FileManager.default.removeItem(at: settings.paths.partialFolder(forJob: id))
     }
 

@@ -139,6 +139,7 @@ extension ProbeServiceTests {
     /// Finding 7: an empty list is reported at the probe, before anything is queued.
     @Test func emptyListProbeIsAnError() async throws {
         let fake = try FakeYtDlp("""
+        case "$*" in *--lazy-playlist*) exit 0;; esac
         echo '{"_type": "playlist", "id": "UCx", "title": "Some Artist - Topic - Videos", "entries": []}'
         """)
         let service = ProbeService(tools: fake.tools)

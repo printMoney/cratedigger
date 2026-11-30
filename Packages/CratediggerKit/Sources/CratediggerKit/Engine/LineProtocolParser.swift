@@ -232,12 +232,15 @@ public struct LogLine: Sendable, Equatable {
     /// The line as yt-dlp printed it.
     public var text: String
 
-    /// yt-dlp's usage errors (a typo in the extra arguments) start with "yt-dlp: error:".
-    static let errorPrefixes = ["ERROR:", "yt-dlp: error:"]
+    /// yt-dlp's usage errors (a typo in the extra arguments) start with the program's
+    /// name: "yt-dlp: error:", "yt-dlp_macos: error:".
+    public static func isUsageError(_ text: String) -> Bool {
+        text.range(of: #"^\S+: error: "#, options: .regularExpression) != nil
+    }
 
     public init(_ text: String) {
         self.text = text
-        if Self.errorPrefixes.contains(where: text.hasPrefix) {
+        if text.hasPrefix("ERROR:") || Self.isUsageError(text) {
             level = .error
         } else if text.hasPrefix("WARNING:") {
             level = .warning
@@ -246,14 +249,13 @@ public struct LogLine: Sendable, Equatable {
         }
     }
 
-    /// The line without its "ERROR: " / "WARNING: " prefix.
+    /// The line without its "ERROR: " / "WARNING: " / "yt-dlp: error: " prefix.
     public var message: String {
-        let prefix: String = switch level {
-        case .error: Self.errorPrefixes.first(where: text.hasPrefix) ?? ""
-        case .warning: "WARNING:"
-        case .info: ""
+        for prefix in ["ERROR:", "WARNING:"] where text.hasPrefix(prefix) {
+            return String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         }
-        return String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        if let range = text.range(of: #"^\S+: error: "#, options: .regularExpression) { return String(text[range.upperBound...]) }
+        return text.trimmingCharacters(in: .whitespaces)
     }
 }
 

@@ -1,8 +1,21 @@
 import Foundation
 
-/// Turns `FilterOptions` into one yt-dlp `--match-filters` expression.
-/// Conditions are AND-ed with "&" (several `--match-filters` options would be OR-ed).
+/// Turns `FilterOptions` into yt-dlp `--match-filters` expressions.
+/// Conditions are AND-ed with "&"; several `--match-filters` options are OR-ed.
 public enum MatchFilters {
+    /// One expression, or two for a list of lists (Releases tab): the albums themselves pass
+    /// by the first one, their tracks by the second (verified with yt-dlp 2026.11.23; a track
+    /// never matches an album's ID).
+    public static func expressions(for filters: FilterOptions, listOfLists: Bool) -> [String] {
+        guard listOfLists else { return expression(for: filters).map { [$0] } ?? [] }
+        var tracks = filters
+        tracks.selectedIDs = nil
+        let conditions = expression(for: tracks)
+        guard let ids = filters.selectedIDs else { return conditions.map { ["!formats", $0] } ?? [] }
+        let picked = "^(\(ids.map(regexEscape).joined(separator: "|")))$"
+        return ["id~=" + quoted(picked), [conditions, "playlist_id~=" + quoted(picked)].compactMap { $0 }.joined(separator: "&")]
+    }
+
     public static func expression(for filters: FilterOptions) -> String? {
         var parts: [String] = []
         if let date = filters.uploadedOnOrAfter, isDate(date) { parts.append("upload_date>=\(date)") }

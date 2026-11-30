@@ -32,6 +32,15 @@ enum Format {
 extension DownloadJob {
     var isMusic: Bool { request.format.mode == .music }
 
+    /// Stays on the list until it is dealt with or dismissed, not just today.
+    var needsAttention: Bool {
+        state == .failed || state == .cancelled
+            || (state == .done && (!failures.isEmpty || finished.contains { $0.playable == false }))
+    }
+
+    var canRetry: Bool { state == .failed || state == .cancelled || (state == .done && !failures.isEmpty) }
+    var retryTitle: String { state == .done || (request.kind.isCollection && !failures.isEmpty) ? "Retry Failed Items" : "Retry" }
+
     /// One line under the title: what is happening right now (SPEC §14 queue rows).
     var statusLine: String {
         switch state {
@@ -50,6 +59,7 @@ extension DownloadJob {
             } else {
                 parts.append(activity ?? "Downloading")
             }
+            if targetCount == nil, request.isListOfLists, !finished.isEmpty { parts.append("\(finished.count.formatted()) done") }
             if let speed, speed > 0 { parts.append(Format.speed(speed)) }
             if let eta, eta > 0 { parts.append(Format.timeLeft(eta)) }
             return parts.joined(separator: " · ")
@@ -60,7 +70,9 @@ extension DownloadJob {
         case .paused:
             return "Paused"
         case .done:
-            if finished.count == 1, (targetCount ?? 1) <= 1, failures.isEmpty { return finished[0].badge ?? "Done" }
+            if finished.count == 1, (targetCount ?? 1) <= 1, failures.isEmpty {
+                return finished[0].playable == false ? "QuickTime can't play this file" : finished[0].badge ?? "Done"
+            }
             var parts = [Format.count(finished.count, "file") + " downloaded"]
             if alreadyInArchive > 0 { parts.append("\(alreadyInArchive.formatted()) already there") }
             if skipped > 0 { parts.append("\(skipped.formatted()) skipped") }
@@ -69,7 +81,7 @@ extension DownloadJob {
         case .failed:
             return diagnosis.map { "\($0.title): \($0.message)" } ?? "Failed"
         case .cancelled:
-            return "Cancelled"
+            return finished.isEmpty ? "Cancelled" : "Cancelled · \(Format.count(finished.count, "file")) downloaded"
         }
     }
 }

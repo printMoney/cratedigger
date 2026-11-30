@@ -7,6 +7,8 @@ import SwiftUI
 struct MusicSettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
+    /// The template while it is typed, for the preview.
+    @State private var templateDraft: String?
 
     var body: some View {
         @Bindable var settings = settings
@@ -40,16 +42,12 @@ struct MusicSettingsView: View {
                 }
                 Toggle("Add the upload date", isOn: $settings.musicOptions.datePrefix)
                 Toggle("Add the video ID, e.g. [BHcfpV8vUZU]", isOn: $settings.musicOptions.appendID)
-                LabeledContent("Own template") {
-                    TextField("Own template", text: Binding(
-                        get: { settings.musicOptions.customTemplate ?? "" },
-                        set: { settings.musicOptions.customTemplate = $0.isEmpty ? nil : $0 }
-                    ), prompt: Text("automatic"))
-                    .labelsHidden()
-                    .font(.body.monospaced())
-                    .multilineTextAlignment(.trailing)
-                }
-                TemplatePreviewRows(options: settings.musicOptions, ext: field.musicFormat == .mp3 ? "mp3" : "m4a")
+                CommitField(title: "Own template", value: Binding(
+                    get: { settings.musicOptions.customTemplate ?? "" },
+                    set: { settings.musicOptions.customTemplate = $0.isEmpty ? nil : $0 }
+                ), prompt: "automatic", monospaced: true, problem: InputCheck.templateProblem,
+                   normalize: { $0.trimmingCharacters(in: .whitespaces) }, onDraft: { templateDraft = $0 })
+                TemplatePreviewRows(options: previewOptions, ext: field.musicFormat == .mp3 ? "mp3" : "m4a")
             }
             Section("Cover and tags") {
                 Picker("Cover", selection: $settings.musicOptions.cover) {
@@ -67,6 +65,29 @@ struct MusicSettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 620, height: 640)
+    }
+
+    private var previewOptions: DownloadOptions {
+        var options = settings.musicOptions
+        if let templateDraft { options.customTemplate = templateDraft.isEmpty ? nil : templateDraft }
+        return options
+    }
+}
+
+/// "en, de" as a list; counts when you leave the field.
+struct SubtitleLanguagesField: View {
+    @Binding var languages: [String]
+    let prompt: String
+
+    var body: some View {
+        CommitField(title: "Subtitle languages", value: Binding(
+            get: { languages.joined(separator: ", ") },
+            set: { text in languages = Self.list(text) }
+        ), prompt: prompt, normalize: { Self.list($0).joined(separator: ", ") })
+    }
+
+    private static func list(_ text: String) -> [String] {
+        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 }
 
@@ -121,10 +142,7 @@ struct VideoSettingsView: View {
                 }
             }
             Section("Extras") {
-                TextField("Subtitle languages", text: Binding(
-                    get: { settings.videoOptions.subtitles.languages.joined(separator: ", ") },
-                    set: { settings.videoOptions.subtitles.languages = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
-                ), prompt: Text("none, e.g. en, de"))
+                SubtitleLanguagesField(languages: $settings.videoOptions.subtitles.languages, prompt: "none, e.g. en, de")
                 Toggle("Include automatic subtitles", isOn: $settings.videoOptions.subtitles.includeAutomatic)
                 Toggle("Embed chapters", isOn: $settings.videoOptions.embedChapters)
                 Toggle("SponsorBlock: mark sponsor segments as chapters", isOn: $settings.videoOptions.sponsorBlock)
@@ -139,7 +157,8 @@ struct VideoSettingsView: View {
 struct NetworkSettingsView: View {
     @Environment(AppSettings.self) private var settings
 
-    private static let browsers = ["safari", "chrome", "firefox", "edge", "brave", "arc", "vivaldi", "opera"]
+    /// The ones yt-dlp can read (Arc isn't among them).
+    private static let browsers = ["safari", "chrome", "firefox", "edge", "brave", "vivaldi", "opera", "chromium", "whale"]
 
     var body: some View {
         @Bindable var settings = settings
@@ -150,9 +169,13 @@ struct NetworkSettingsView: View {
                     ForEach(Pace.allCases, id: \.self) { Text($0.displayName).tag($0) }
                 }
                 .help("Pauses between items and requests: gentler is slower but less likely to trigger YouTube's bot checks.")
-                TextField("Speed limit", text: $settings.rateLimit, prompt: Text("none, e.g. 2M"))
+                CommitField(title: "Speed limit", value: $settings.rateLimit, prompt: "none, e.g. 2M",
+                            problem: { $0.trimmingCharacters(in: .whitespaces).isEmpty || InputCheck.rateLimit($0) != nil ? nil : "Write it like 500K or 2M (bytes per second)." },
+                            normalize: { InputCheck.rateLimit($0) ?? "" })
                     .help("Per download, in bytes per second: 500K, 2M …")
-                TextField("Proxy", text: $settings.proxy, prompt: Text("none, e.g. socks5://127.0.0.1:1080"))
+                CommitField(title: "Proxy", value: $settings.proxy, prompt: "none, e.g. socks5://127.0.0.1:1080",
+                            problem: { $0.trimmingCharacters(in: .whitespaces).isEmpty || InputCheck.proxy($0) != nil ? nil : "Write it like http://host:port or socks5://host:port." },
+                            normalize: { InputCheck.proxy($0) ?? "" })
             }
             Section {
                 Picker("Cookies", selection: cookieChoice) {
@@ -214,12 +237,9 @@ struct AdvancedSettingsView: View {
         @Bindable var settings = settings
         Form {
             Section {
-                LabeledContent("Extra yt-dlp arguments") {
-                    TextField("Extra yt-dlp arguments", text: $settings.extraArguments, prompt: Text("none"))
-                        .labelsHidden()
-                        .font(.body.monospaced())
-                        .multilineTextAlignment(.trailing)
-                }
+                CommitField(title: "Extra yt-dlp arguments", value: $settings.extraArguments, prompt: "none", monospaced: true,
+                            problem: { (try? ShellQuote.split($0)) == nil ? "These arguments can't be read: check the quotes." : nil },
+                            normalize: { $0.trimmingCharacters(in: .whitespaces) })
                 if let warning {
                     Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
@@ -261,7 +281,7 @@ struct AdvancedSettingsView: View {
     private var warning: String? {
         let text = settings.extraArguments.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return nil }
-        guard let words = try? ShellQuote.split(text) else { return "These arguments can't be read: check the quotes." }
+        guard let words = try? ShellQuote.split(text) else { return nil }
         return ShellQuote.runsCommands(words) ? "--exec runs commands on your Mac. Only use it if you know what it does." : nil
     }
 }

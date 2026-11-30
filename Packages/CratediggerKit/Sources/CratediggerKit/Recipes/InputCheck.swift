@@ -1,0 +1,53 @@
+import Foundation
+
+/// Checks for what people type into Settings, so a typo can't break every download
+/// (yt-dlp stops with a usage error before it even looks at the link).
+public enum InputCheck {
+    /// yt-dlp's spelling ("2M", "500K"); "2 MB/s" and "2,5M" are understood too.
+    /// nil: not a speed, or one nobody means (a bare "2" is 2 bytes per second).
+    public static func rateLimit(_ text: String) -> String? {
+        let compact = text.filter { !$0.isWhitespace }.replacingOccurrences(of: ",", with: ".")
+        guard let match = compact.wholeMatch(of: /(?i)(\d+(?:\.\d+)?)([kmg]?)(?:i?b)?(?:\/s|ps)?/), let value = Double(match.1) else { return nil }
+        let unit = match.2.uppercased()
+        let factor: Double = switch unit {
+        case "K": 1024
+        case "M": 1_048_576
+        case "G": 1_073_741_824
+        default: 1
+        }
+        return value * factor >= 1024 ? "\(match.1)\(unit)" : nil
+    }
+
+    /// nil: not a proxy address. Without a scheme it is an HTTP proxy, as in yt-dlp.
+    public static func proxy(_ text: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        guard text.wholeMatch(of: /(?i)(?:(?:https?|socks4a?|socks5h?):\/\/)?[^\s\/]+\/?/) != nil else { return nil }
+        let address = text.contains("://") ? text : "http://" + text
+        guard let host = URL(string: address)?.host(), !host.isEmpty, !host.contains(":") || host.contains("::") else { return nil }
+        return address
+    }
+
+    /// What is wrong with a file name template, or nil.
+    public static func templateProblem(_ text: String) -> String? {
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        var fields = 0
+        var rest = Substring(text)
+        while let percent = rest.firstIndex(of: "%") {
+            rest = rest[percent...].dropFirst()
+            if rest.hasPrefix("%") {
+                rest = rest.dropFirst()
+                continue
+            }
+            guard rest.hasPrefix("("), let close = rest.firstIndex(of: ")") else {
+                return "A % must start a field such as %(title)s, or be written %%."
+            }
+            let after = rest[close...].dropFirst()
+            guard let conversion = after.prefixMatch(of: /[#0\-+ ]*\d*(?:\.\d+)?[diouxXeEfFgGcrsaBjhlqUDS]/) else {
+                return "A letter is missing after %\(rest[...close]): write it like %(title)s."
+            }
+            fields += 1
+            rest = after[conversion.range.upperBound...]
+        }
+        return fields == 0 ? "Use at least one field, such as %(title)s, or every file gets the same name." : nil
+    }
+}

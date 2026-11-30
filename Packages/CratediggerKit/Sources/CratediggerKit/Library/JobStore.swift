@@ -1,10 +1,12 @@
 import Foundation
 
 /// Queue and history on disk (`jobs.json` in Application Support): plain Codable
-/// JSON, written atomically (decision in docs/PLAN.md, M3). A job that can't be
-/// read (written by a newer or older app) is skipped, never the whole file.
+/// JSON, written atomically (decision in docs/PLAN.md, M3). Nothing is ever lost by
+/// opening the app: jobs this version can't read are written back unchanged, a
+/// damaged file is set aside, and the last good list is kept as a backup.
 public actor JobStore {
     public nonisolated let file: URL
+    public nonisolated var backup: URL { file.deletingPathExtension().appendingPathExtension("backup.json") }
 
     public init(file: URL) {
         self.file = file
@@ -14,36 +16,62 @@ public actor JobStore {
         JobStore(file: paths.applicationSupport.appending(path: "jobs.json"))
     }
 
-    struct Envelope: Codable {
-        var formatVersion = 1
-        var jobs: [Lossy]
+    public struct Loaded: Sendable {
+        public var jobs: [DownloadJob] = []
+        /// Raw JSON of jobs written by another app version: keep them when saving.
+        public var unreadable: [Data] = []
+        /// Where the damaged file went, if it was damaged.
+        public var damagedFile: URL?
     }
 
-    struct Lossy: Codable {
-        var job: DownloadJob?
-        init(_ job: DownloadJob) { self.job = job }
-        init(from decoder: any Decoder) throws { job = try? DownloadJob(from: decoder) }
-        func encode(to encoder: any Encoder) throws { try job.encode(to: encoder) }
+    public func load() -> Loaded {
+        guard let data = try? Data(contentsOf: file) else { return Loaded() }
+        if let loaded = Self.parse(data) {
+            if !loaded.jobs.isEmpty || !loaded.unreadable.isEmpty { try? data.write(to: backup, options: .atomic) }
+            return loaded
+        }
+        // Cut off or not JSON at all: set it aside and go back to the last good list.
+        let stamp = Date().formatted(.iso8601.dateSeparator(.omitted).timeSeparator(.omitted))
+        let damaged = file.deletingLastPathComponent().appending(path: "jobs damaged \(stamp).json")
+        try? FileManager.default.copyItem(at: file, to: damaged)
+        var loaded = (try? Data(contentsOf: backup)).flatMap(Self.parse) ?? Loaded()
+        loaded.damagedFile = damaged
+        return loaded
     }
 
-    public func load() -> [DownloadJob] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
+    static func parse(_ data: Data) -> Loaded? {
+        guard let envelope = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let items = envelope["jobs"] as? [Any] else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return ((try? decoder.decode(Envelope.self, from: data))?.jobs ?? []).compactMap(\.job)
+        var loaded = Loaded()
+        for item in items {
+            guard !(item is NSNull), let raw = try? JSONSerialization.data(withJSONObject: item, options: [.fragmentsAllowed]) else { continue }
+            if let job = try? decoder.decode(DownloadJob.self, from: raw) {
+                loaded.jobs.append(job)
+            } else {
+                loaded.unreadable.append(raw)
+            }
+        }
+        return loaded
     }
 
-    public func save(_ jobs: [DownloadJob]) throws {
-        try Self.write(jobs, to: file)
+    public func save(_ jobs: [DownloadJob], keeping unreadable: [Data] = []) throws {
+        try Self.write(jobs, keeping: unreadable, to: file)
     }
 
     /// Synchronous save, for the moment the app quits.
-    public nonisolated static func write(_ jobs: [DownloadJob], to file: URL) throws {
+    public nonisolated static func write(_ jobs: [DownloadJob], keeping unreadable: [Data] = [], to file: URL) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var items = try jobs.map { try encoder.encode($0) }
+        items += unreadable
+        var data = Data(#"{"formatVersion":1,"jobs":["#.utf8)
+        data.append(Data(items.joined(separator: Data(",\n".utf8))))
+        data.append(Data("]}".utf8))
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encoder.encode(Envelope(jobs: jobs.map(Lossy.init))).write(to: file, options: .atomic)
+        try data.write(to: file, options: .atomic)
     }
 }
 

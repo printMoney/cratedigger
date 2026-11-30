@@ -266,7 +266,9 @@ public enum ErrorInterpreter {
             case .error:
                 errors.append((line, kind(of: line)))
             case .warning:
-                if crashedSolver == nil, solverCrash?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
+                // "returncode: -9": macOS killed Deno itself, so Deno is the problem.
+                if crashedSolver == nil, !line.contains("returncode: -"),
+                   solverCrash?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
                     crashedSolver = line
                 }
                 guard let kind = kind(of: line), kind.countsInWarnings, let rank = rank(of: kind) else { continue }

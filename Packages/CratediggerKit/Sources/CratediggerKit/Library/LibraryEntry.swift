@@ -32,8 +32,20 @@ public struct LibraryEntry: Identifiable, Hashable, Sendable {
     }
 
     /// Every finished file, also from lists that were paused, cancelled or are still running.
+    /// A file that was downloaded again counts once: the newest download describes it.
     public static func all(in jobs: [DownloadJob]) -> [LibraryEntry] {
-        jobs.flatMap { job in job.finished.map { LibraryEntry($0, in: job) } }
+        var newest: [String: LibraryEntry] = [:]
+        var order: [String] = []
+        for entry in jobs.flatMap({ job in job.finished.map { LibraryEntry($0, in: job) } }) {
+            let key = entry.file.path
+            if let known = newest[key] {
+                if entry.date >= known.date { newest[key] = entry }
+            } else {
+                newest[key] = entry
+                order.append(key)
+            }
+        }
+        return order.compactMap { newest[$0] }
     }
 
     public func matches(_ search: String) -> Bool {
@@ -47,16 +59,5 @@ public struct LibraryEntry: Identifiable, Hashable, Sendable {
         guard !name.isEmpty else { return (nil, nil) }
         guard let separator = name.range(of: " - ") else { return (nil, name) }
         return (String(name[..<separator.lowerBound]), String(name[separator.upperBound...]))
-    }
-}
-
-public extension FinishedItem {
-    /// The page to download this file from again: its own page, never the whole list.
-    /// Files from before pages were recorded fall back to "Where from" (which other
-    /// programs can write, so only http(s) counts) and to the link of a single download.
-    func redownloadURL(in job: DownloadJob) -> URL? {
-        let candidates = [page].compactMap { $0 } + (WhereFroms.get(from: filepath) ?? [])
-            + (job.request.kind.isCollection ? [] : [job.request.url.absoluteString])
-        return candidates.lazy.compactMap(URL.init(string:)).first { ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host() != nil }
     }
 }

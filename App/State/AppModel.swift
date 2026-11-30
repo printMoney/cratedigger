@@ -25,43 +25,56 @@ enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
     }
 }
 
-/// Questions the window asks before acting.
-enum AppAlert: Identifiable {
-    case downloadedBefore(Date, JobRequest, ProbeResult?)
-    case lowDiskSpace(needed: Int64, available: Int64, JobRequest, ProbeResult?)
-    case message(String, String)
+enum SettingsPane: String, Hashable {
+    case music, video, network, tools, advanced
+}
 
-    var id: String {
-        switch self {
-        case let .downloadedBefore(date, request, _): "again-\(request.url.absoluteString)-\(date.timeIntervalSince1970)"
-        case let .lowDiskSpace(needed, _, request, _): "disk-\(request.url.absoluteString)-\(needed)"
-        case let .message(title, _): "message-\(title)"
-        }
+/// A question or message for the main window; several wait in line.
+struct AppAlert: Identifiable {
+    struct Choice {
+        let title: String
+        var isDestructive = false
     }
+
+    let id = UUID()
+    let title: String
+    let message: String
+    var choices: [Choice] = []
+    var dismissTitle = "OK"
+    /// The chosen index, or nil for Cancel/OK.
+    var answer: (Int?) -> Void = { _ in }
 }
 
 /// The app's state: the engine, the queue/history and the window's selection.
 /// Everything here runs on the main actor; the engine is an actor of its own.
 @Observable
-final class AppModel {
+final class AppModel: SmartFieldHost {
     /// The standard folders (CRATEDIGGER_HOME in tests) before the user's choices.
     let basePaths: AppPaths
     private(set) var paths: AppPaths
     let tools: ToolsModel
     let settings: AppSettings
-    let field = SmartFieldModel()
+    let field = SmartField(defaults: .app)
     let store: JobStore
     private(set) var engine: DownloadEngine
-    private(set) var probe: ProbeService
+    private(set) var probeService: ProbeService
     private(set) var jobs: [DownloadJob] = []
     var selection: SidebarItem? = .downloads
+    var settingsPane = DemoOptions.settingsTab.flatMap(SettingsPane.init(rawValue:)) ?? .music
+    var showsFinishedToday = true
     /// A job to scroll to and highlight (duplicate links focus their job).
     var highlightedJob: UUID?
-    var alert: AppAlert?
+    private(set) var alert: AppAlert?
     /// Job whose log sheet is open.
     var logJob: DownloadJob?
+    private var waitingAlerts: [AppAlert] = []
+    private var alertChoice: Int?
     private var started = false
     private var saveScheduled = false
+    /// The saved list has been read: only now may it be written again.
+    private var listLoaded = false
+    /// Saved jobs this version can't read: written back unchanged.
+    private var unreadableJobs: [Data] = []
 
     init(tools: ToolsModel, settings: AppSettings, paths: AppPaths = .standard()) {
         basePaths = paths
@@ -70,7 +83,8 @@ final class AppModel {
         self.settings = settings
         store = JobStore.standard(paths)
         engine = DownloadEngine(settings: Self.engineSettings(tools.toolPaths, settings.paths(paths), settings))
-        probe = ProbeService(tools: tools.toolPaths, network: settings.network)
+        probeService = ProbeService(tools: tools.toolPaths, network: settings.network)
+        field.host = self
     }
 
     static func engineSettings(_ tools: ToolPaths, _ paths: AppPaths, _ settings: AppSettings) -> EngineSettings {
@@ -80,8 +94,8 @@ final class AppModel {
     }
 
     var buildContext: BuildContext {
-        BuildContext(tools: tools.toolPaths, coverHookExecutable: Bundle.main.executablePath ?? "", tempFolder: paths.caches.path,
-                     hardwareAV1: Capabilities.hardwareAV1)
+        BuildContext(tools: tools.toolPaths, coverHookExecutable: Bundle.main.executablePath ?? "", tempFolder: paths.partialFiles.path,
+                     hardwareAV1: Capabilities.hardwareAV1, network: settings.network)
     }
 
     /// Queued and running jobs (the sidebar badge).
@@ -93,13 +107,23 @@ final class AppModel {
     func launch() {
         guard !started else { return }
         started = true
-        field.app = self
+        configurationChanged()
         observeConfiguration()
         let events = engine.events
         Task { for await event in events { self.apply(event) } }
         Task {
-            let saved = await store.load()
-            await engine.restore(saved)
+            let loaded = await store.load()
+            unreadableJobs = loaded.unreadable
+            let known = Set(jobs.map(\.id))
+            jobs = loaded.jobs.filter { !known.contains($0.id) } + jobs
+            listLoaded = true
+            await engine.restore(loaded.jobs)
+            if let damaged = loaded.damagedFile {
+                say("The list of downloads was damaged",
+                    loaded.jobs.isEmpty
+                        ? "Cratedigger starts with an empty list. Your files are still there. The damaged list was kept as “\(damaged.lastPathComponent)”."
+                        : "The last good list was restored. The damaged one was kept as “\(damaged.lastPathComponent)”.")
+            }
             DemoOptions.applyLaunchState(to: self)
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -129,76 +153,203 @@ final class AppModel {
         let engineSettings = Self.engineSettings(tools.toolPaths, paths, settings)
         let engine = engine
         Task { await engine.update(engineSettings) }
-        probe = ProbeService(tools: tools.toolPaths, network: settings.network)
+        if probeService.tools != tools.toolPaths || probeService.network != settings.network {
+            probeService = ProbeService(tools: tools.toolPaths, network: settings.network)
+        }
     }
 
-    // MARK: - Queue
+    // MARK: - Questions
 
-    /// Adds a planned job after the duplicate and disk-space checks (SPEC §5).
-    func enqueue(_ request: JobRequest, probe result: ProbeResult?, title fallbackTitle: String? = nil, skipChecks: Bool = false) {
-        if !skipChecks {
-            switch DuplicateCheck.check(request.url, format: request.format, in: jobs) {
-            case let .inQueue(id):
-                selection = .downloads
-                highlightedJob = id
-                return
-            case let .downloaded(_, date):
-                alert = .downloadedBefore(date, request, result)
-                return
-            case .none:
-                break
-            }
-            if let needed = estimatedSize(request, result),
-               let available = DiskSpace.available(at: URL(filePath: request.destinationFolder)),
-               Double(available) < Double(needed) * 1.1 {
-                alert = .lowDiskSpace(needed: needed, available: available, request, result)
-                return
-            }
+    func say(_ title: String, _ message: String) {
+        show(AppAlert(title: title, message: message))
+    }
+
+    /// The index of the chosen answer, or nil for Cancel.
+    func ask(_ title: String, _ message: String, _ choices: [AppAlert.Choice]) async -> Int? {
+        await withCheckedContinuation { continuation in
+            show(AppAlert(title: title, message: message, choices: choices, dismissTitle: "Cancel") { continuation.resume(returning: $0) })
         }
-        var entryIDs: [String]?
-        if case let .collection(collection)? = result { entryIDs = collection.entries.map(\.id) }
-        let engine = engine
+    }
+
+    private func show(_ next: AppAlert) {
+        if alert == nil, waitingAlerts.isEmpty { alert = next } else { waitingAlerts.append(next) }
+    }
+
+    func chooseInAlert(_ index: Int) { alertChoice = index }
+
+    /// The alert went away: answer it, then show the next one.
+    func alertDismissed() {
+        guard let done = alert else { return }
+        let choice = alertChoice
+        alertChoice = nil
+        alert = nil
+        done.answer(choice)
+        guard !waitingAlerts.isEmpty else { return }
         Task {
-            // A channel's tab title ("… - Videos") is just the channel's name in the queue.
-            let title = result.map { request.kind.isCollection ? FolderNaming.stripTabSuffix($0.title) : $0.title }
-                ?? fallbackTitle ?? request.url.absoluteString
-            let id = await engine.enqueue(request, title: title,
-                                          expectedEntryIDs: entryIDs, thumbnailURL: result?.thumbnailURL)
-            highlightedJob = id
+            try? await Task.sleep(for: .milliseconds(350)) // one alert has to be gone before the next
+            if alert == nil, !waitingAlerts.isEmpty { alert = waitingAlerts.removeFirst() }
         }
-        selection = .downloads
     }
 
-    /// Duration × bitrate of what will download (SPEC §5 "estimate size").
-    func estimatedSize(_ request: JobRequest, _ result: ProbeResult?) -> Int64? {
-        switch result {
-        case let .item(item)?:
-            return item.filesize ?? item.duration.map { DiskSpace.estimate(duration: $0, format: request.format, sourceBitrateKbps: item.abr) }
-        case let .collection(collection)?:
-            let known = collection.entries.compactMap(\.duration)
-            let average = known.isEmpty ? 240 : known.reduce(0, +) / Double(known.count)
-            var count = Double(collection.entryCount)
-            if let max = request.options.filters.maxDownloads, max > 0 { count = min(count, Double(max)) }
-            return DiskSpace.estimate(duration: average * count, format: request.format)
-        case nil:
-            return nil
+    // MARK: - Smart field
+
+    func defaultOptions(for mode: MediaMode) -> DownloadOptions { settings.options(for: mode) }
+
+    func selectionArguments(for request: JobRequest) -> [String] {
+        ArgumentBuilder.selectionArguments(for: request, context: buildContext)
+    }
+
+    func probe(_ url: URL, kind: LinkKind, selection: [String],
+               progress: @escaping @MainActor @Sendable (ProbeProgress) -> Void) async throws -> ProbeResult {
+        try await probeService.probe(url, kind: kind, selection: selection) { update in
+            Task { @MainActor in progress(update) }
         }
+    }
+
+    func report(unreadable: [(url: URL, diagnosis: Diagnosis)]) {
+        say(unreadable.count == 1 ? "One link couldn't be read" : "\(unreadable.count) links couldn't be read",
+            unreadable.map { "\($0.url.absoluteString)\n\($0.diagnosis.message)" }.joined(separator: "\n\n"))
+    }
+
+    /// Dropped or pasted: links, text and link files go into the field.
+    func take(urls: [URL], texts: [String] = []) {
+        Task {
+            let files = urls.filter(\.isFileURL)
+            let fromFiles = await Task.detached { files.flatMap { LinkExtractor.links(fromFileAt: $0) } }.value
+            let links = (fromFiles + urls.filter { !$0.isFileURL }).map(\.absoluteString)
+            let text = (links + texts).joined(separator: " ").split(whereSeparator: \.isNewline).joined(separator: " ")
+            guard !text.isEmpty else {
+                NSSound.beep()
+                return
+            }
+            selection = .downloads
+            field.text = text
+        }
+    }
+
+    /// The checks before downloads enter the queue (SPEC §5), each question once for all of them.
+    func add(_ planned: [PlannedDownload]) async -> Bool {
+        let review = Intake.review(planned, jobs: jobs)
+        var ready: [PlannedDownload] = []
+        var again = review.again
+        for plan in review.ready {
+            let (checked, existing) = await withFreeName(plan, waiting: ready)
+            if let existing {
+                again.append(Intake.Again(planned: checked, date: Self.modificationDate(of: existing) ?? .now))
+            } else {
+                ready.append(checked)
+            }
+        }
+        if !again.isEmpty {
+            switch await askAboutRepeats(again, others: ready.count) {
+            case .again:
+                for item in again {
+                    // Replaces the file that is there, if it still is.
+                    ready.append(item.planned.request.replaces == nil ? await withFreeName(item.planned, waiting: ready).plan : item.planned)
+                }
+            case .skip: break
+            case .cancel: return false
+            }
+        }
+        if let shortage = Intake.shortage(for: ready, available: { DiskSpace.available(at: $0) },
+                                          archived: { $0.usesArchive ? ArchiveFile.ids(in: $0.archiveFile) : [] }) {
+            let answer = await ask("Not enough free space",
+                                   "This needs about \(Format.bytes(shortage.needed)); \(Format.bytes(shortage.available)) are free.",
+                                   [.init(title: "Download Anyway", isDestructive: true)])
+            if answer == nil { return false }
+        }
+        if let id = review.inQueue.first, ready.isEmpty { highlightedJob = id }
+        for plan in ready { await enqueue(plan) }
+        selection = .downloads
+        return true
+    }
+
+    private func enqueue(_ plan: PlannedDownload) async {
+        highlightedJob = await engine.enqueue(plan.request, title: plan.title, expectedEntryIDs: plan.entryIDs, thumbnailURL: plan.probe?.thumbnailURL)
+    }
+
+    private enum RepeatAnswer { case again, skip, cancel }
+
+    private func askAboutRepeats(_ again: [Intake.Again], others: Int) async -> RepeatAnswer {
+        if again.count == 1, others == 0 {
+            let item = again[0]
+            var message = "Download it again?"
+            if let old = item.planned.request.replaces {
+                message += " The new file replaces “\(URL(filePath: old).lastPathComponent)” once it is complete."
+            } else if item.planned.request.kind.isCollection {
+                message += " Only what isn't in its folder's archive yet is downloaded."
+            }
+            let answer = await ask("Downloaded on \(item.date.formatted(date: .long, time: .omitted))", message, [.init(title: "Download Again")])
+            return answer == 0 ? .again : .cancel
+        }
+        let names = again.prefix(5).map { "• \($0.planned.title)" }.joined(separator: "\n") + (again.count > 5 ? "\n…" : "")
+        let answer = await ask(again.count == 1 ? "One of these was downloaded before" : "\(again.count) of these were downloaded before", names,
+                               [.init(title: "Download Again"), .init(title: others > 0 ? "Skip Them" : "Skip All")])
+        return switch answer {
+        case 0: .again
+        case 1: .skip
+        default: .cancel
+        }
+    }
+
+    /// A single download gets a name of its own; the file it would replace is returned with it.
+    private func withFreeName(_ plan: PlannedDownload, waiting: [PlannedDownload]) async -> (plan: PlannedDownload, existing: String?) {
+        var plan = plan
+        guard !plan.request.kind.isCollection, plan.request.fileName == nil, case let .item(item)? = plan.probe,
+              let predicted = await probeService.predictedFile(for: plan.request, context: buildContext) else { return (plan, nil) }
+        let queued = waiting.map { DownloadJob(request: $0.request, title: $0.title) }
+        let path = predicted as NSString
+        let folder = path.deletingLastPathComponent
+        switch NameCheck.check(plan.request, predicted: predicted, itemID: item.id, page: item.webpageURL?.absoluteString, jobs: jobs + queued) {
+        case .free:
+            plan.request.expectedFile = path.deletingPathExtension
+        case let .use(name):
+            plan.request.fileName = name
+            plan.request.expectedFile = folder + "/" + name
+        case let .existing(file):
+            plan.request.replaces = file
+            return (plan, file)
+        }
+        return (plan, nil)
+    }
+
+    private static func modificationDate(of path: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
     }
 
     // MARK: - Library
 
-    /// Downloads a finished file's source again with another preset (SPEC §14 Library).
+    /// Downloads a finished file's own page again with another preset (SPEC §14 Library).
     func downloadAgain(_ row: LibraryEntry, as format: OutputFormat) {
-        guard let job = jobs.first(where: { $0.id == row.jobID }),
-              let source = job.finished.first(where: { $0.filepath == row.file.path })?.redownloadURL(in: job) else {
-            alert = .message("Can't download this again", "The link this file came from isn't known any more.")
+        guard let job = jobs.first(where: { $0.id == row.jobID }), let item = job.finished.first(where: { $0.filepath == row.file.path }) else { return }
+        downloadAgain(item, in: job, title: row.artist.isEmpty ? row.title : "\(row.artist) - \(row.title)", as: format)
+    }
+
+    private func downloadAgain(_ item: FinishedItem, in job: DownloadJob, title: String, as format: OutputFormat) {
+        guard let request = Redownload.request(for: item, in: job, as: format, options: settings.options(for: format.mode), jobs: jobs) else {
+            say("Can't download this again", "The link this file came from isn't known any more.")
             return
         }
-        let classification = URLClassifier.classify(url: source)
-        var request = JobPlanner.request(for: classification, probe: nil, format: format,
-                                         options: settings.options(for: format.mode), paths: paths)
-        if format.mode == job.request.format.mode { request.destinationFolder = job.request.destinationFolder }
-        enqueue(request, probe: nil, title: row.title, skipChecks: true)
+        Task {
+            if case let .inQueue(id) = DuplicateCheck.check(request.url, format: format, in: jobs) {
+                selection = .downloads
+                highlightedJob = id
+                return
+            }
+            if let old = request.replaces {
+                let answer = await ask("Replace “\(URL(filePath: old).lastPathComponent)”?",
+                                       "The current file stays until the new one is complete. Changes you made to its tags are lost.",
+                                       [.init(title: "Download and Replace")])
+                guard answer != nil else { return }
+            }
+            await enqueue(PlannedDownload(request: request, title: title))
+            selection = .downloads
+        }
+    }
+
+    /// An MP4 QuickTime can't play: the original stream instead (SPEC §7).
+    func downloadOriginal(of job: DownloadJob) {
+        for item in job.finished where item.playable == false { downloadAgain(item, in: job, title: item.title, as: .originalVideo) }
     }
 
     /// Each file's own page (a channel job's link would be the whole channel).
@@ -206,7 +357,7 @@ final class AppModel {
         let links = rows.compactMap { row -> String? in
             guard let job = jobs.first(where: { $0.id == row.jobID }) else { return nil }
             let item = job.finished.first { $0.filepath == row.file.path }
-            return item?.redownloadURL(in: job)?.absoluteString ?? job.request.url.absoluteString
+            return (item?.redownloadURL(in: job) ?? job.request.url).absoluteString
         }
         if !links.isEmpty { copy(links.joined(separator: "\n")) }
     }
@@ -214,8 +365,9 @@ final class AppModel {
     /// Removes rows from the Library; the files stay where they are.
     func forget(_ rows: [LibraryEntry]) {
         let engine = engine
-        let byJob = Dictionary(grouping: rows, by: \.jobID)
-        Task { for (id, rows) in byJob { await engine.forget(files: Set(rows.map(\.file.path)), in: id) } }
+        let files = Set(rows.map(\.file.path))
+        let owners = jobs.filter { job in job.finished.contains { files.contains($0.filepath) } }.map(\.id)
+        Task { for id in owners { await engine.forget(files: files, in: id) } }
     }
 
     /// Moves the files to the Trash (recoverable) and removes them from the Library.
@@ -227,24 +379,22 @@ final class AppModel {
                 try FileManager.default.trashItem(at: row.file, resultingItemURL: nil)
                 moved.append(row)
             } catch {
-                problems.append(row.file.lastPathComponent)
+                // Already gone: only the row is left to remove.
+                if FileManager.default.fileExists(atPath: row.file.path) { problems.append(row.file.lastPathComponent) } else { moved.append(row) }
             }
         }
         forget(moved)
-        if !problems.isEmpty { alert = .message("Some files couldn't be moved to the Trash", problems.joined(separator: "\n")) }
+        if !problems.isEmpty { say("Some files couldn't be moved to the Trash", problems.joined(separator: "\n")) }
     }
+
+    // MARK: - Queue
 
     func pause(_ job: DownloadJob) { let engine = engine; Task { await engine.pause(job.id) } }
     func resume(_ job: DownloadJob) { let engine = engine; Task { await engine.resume(job.id) } }
     func cancel(_ job: DownloadJob) { let engine = engine; Task { await engine.cancel(job.id) } }
     func retry(_ job: DownloadJob) { let engine = engine; Task { await engine.retry(job.id) } }
-    func remove(_ job: DownloadJob) { let engine = engine; Task { await engine.remove(job.id) } }
-
-    func clearFinished() {
-        let engine = engine
-        let finished = jobs.filter { $0.state.isFinished && !Calendar.current.isDateInToday($0.finishedAt ?? .distantPast) }
-        Task { for job in finished { await engine.remove(job.id) } }
-    }
+    /// Off the list; finished files stay in the Library.
+    func remove(_ jobs: [DownloadJob]) { let engine = engine; Task { for job in jobs { await engine.remove(job.id) } } }
 
     func showLog(_ job: DownloadJob) { logJob = job }
 
@@ -252,14 +402,13 @@ final class AppModel {
         await engine.log(for: job.id)?.text ?? "(No output yet.)"
     }
 
-    func commandLine(for job: DownloadJob) -> String {
-        var arguments = job.arguments
-        if arguments.isEmpty {
-            let context = BuildContext(tools: tools.toolPaths, coverHookExecutable: Bundle.main.executablePath ?? "",
-                                       tempFolder: paths.partialFolder(forJob: job.id).path, hardwareAV1: Capabilities.hardwareAV1)
-            arguments = (try? ArgumentBuilder.arguments(for: job.request, context: context)) ?? []
+    /// The exact command, with the current tools and network settings.
+    func copyCommand(for job: DownloadJob) {
+        let engine = engine
+        Task {
+            guard let arguments = await engine.arguments(for: job.id) else { return }
+            copy(ArgumentBuilder.commandLine(arguments: arguments, tools: tools.toolPaths))
         }
-        return ArgumentBuilder.commandLine(arguments: arguments, tools: tools.toolPaths)
     }
 
     /// Settings ▸ Advanced ▸ Reset: every preference back to its default, right away.
@@ -289,6 +438,90 @@ final class AppModel {
         }
     }
 
+    // MARK: - Error buttons (SPEC §13)
+
+    /// Does what the button next to an error says, for a job or (nil) the link in the field.
+    /// Returns true when the Settings window should open.
+    func perform(_ action: ErrorAction, diagnosis: Diagnosis, job: DownloadJob?) -> Bool {
+        let engine = engine
+        switch action {
+        case .retryLaterGentleOrCookies, .pauseAndSwitchToGentle:
+            if let job {
+                let minutes = action == .pauseAndSwitchToGentle ? 30 : 0
+                Task { await engine.retryGently(job.id, after: minutes) }
+            } else {
+                field.options.pace = .gentle
+                field.tryAgain()
+            }
+        case .reinstallDeno:
+            repair(job) { await self.tools.reinstall([.deno]) }
+        case .updateYtDlp:
+            repair(job) { await self.updateTools() }
+        case .retryRelaxedFormat:
+            if let job { Task { await engine.retry(job.id, relaxedFormat: true) { _ in } } } else { field.tryAgain() }
+        case .useReleasesTab:
+            if let job, let url = URLNormalizer.channelURL(job.request.url, tab: ChannelTab.releases.rawValue) {
+                field.text = url.absoluteString
+            } else {
+                field.choose(tab: .releases)
+            }
+        case .useMemberCookies, .useBrowserCookies:
+            settingsPane = .network
+            return true
+        case .reinstallTools:
+            settingsPane = .tools
+            return true
+        case .openStorageSettings:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.settings.Storage") { NSWorkspace.shared.open(url) }
+        case .chooseAnotherFolder:
+            guard let folder = chooseFolder() else { return false }
+            if let job {
+                let path = folder.path
+                Task { await engine.retry(job.id) { $0.destinationFolder = path } }
+            } else {
+                field.customBaseFolder = folder
+            }
+        case .retryLater, .retry:
+            if let job { retry(job) } else { field.tryAgain() }
+        case .copyLog:
+            if let job { Task { copy(await log(for: job)) } } else { copy(diagnosis.line) }
+        case .skip, .none:
+            break
+        }
+        return false
+    }
+
+    /// Repairs a tool, then tries the job or link again.
+    private func repair(_ job: DownloadJob?, _ work: @escaping () async -> Bool) {
+        Task {
+            guard await work() else { return }
+            configurationChanged()
+            await probeService.clearCache()
+            if let job { retry(job) } else { field.tryAgain() }
+        }
+    }
+
+    private func updateTools() async -> Bool {
+        switch await tools.updateNow() {
+        case .updated: return true
+        case .nothingNewer:
+            say("yt-dlp is up to date", "Its newest version can't handle this link yet. Try again in a day or two, or switch to the Nightly channel in Settings ▸ Tools.")
+        case let .failed(message):
+            say("The update didn't work", message)
+        }
+        return false
+    }
+
+    func chooseFolder() -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        panel.message = "Downloads go into this folder (playlists and channels get a sub-folder)."
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     // MARK: - Engine events and saving
 
     private func apply(_ event: EngineEvent) {
@@ -312,11 +545,13 @@ final class AppModel {
         Task {
             try? await Task.sleep(for: .seconds(2))
             saveScheduled = false
-            try? await store.save(jobs)
+            guard listLoaded else { return }
+            try? await store.save(jobs, keeping: unreadableJobs)
         }
     }
 
     func saveNow() {
-        try? JobStore.write(jobs, to: store.file)
+        guard listLoaded else { return }
+        try? JobStore.write(jobs, keeping: unreadableJobs, to: store.file)
     }
 }

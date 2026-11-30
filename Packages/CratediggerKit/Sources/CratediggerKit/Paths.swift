@@ -21,6 +21,16 @@ public struct AppPaths: Sendable, Hashable {
 
     public var manifestFile: URL { tools.appending(path: "manifest.json") }
 
+    /// A test home that may be emptied before a run: a folder of its own with "smoke" in its
+    /// name, never the user's home or anything above it.
+    public static func isDisposableHome(_ path: String, userHome: URL = FileManager.default.homeDirectoryForCurrentUser) -> Bool {
+        guard path.hasPrefix("/") else { return false }
+        let root = URL(filePath: path, directoryHint: .isDirectory).standardizedFileURL.resolvingSymlinksInPath()
+        let home = userHome.standardizedFileURL.resolvingSymlinksInPath()
+        return root.lastPathComponent.contains("smoke") && root.pathComponents.count > 4
+            && !home.path.hasPrefix(root.path) && root.deletingLastPathComponent() != home
+    }
+
     public static func standard(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> AppPaths {

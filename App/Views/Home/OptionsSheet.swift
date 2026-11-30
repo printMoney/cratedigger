@@ -54,10 +54,7 @@ struct OptionsSheet: View {
                             Text("1440p").tag(ResolutionCap.p1440)
                             Text("4K").tag(ResolutionCap.p2160)
                         }
-                        TextField("Subtitle languages", text: Binding(
-                            get: { field.options.subtitles.languages.joined(separator: ", ") },
-                            set: { field.options.subtitles.languages = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
-                        ), prompt: Text("e.g. en, de"))
+                        SubtitleLanguagesField(languages: $field.options.subtitles.languages, prompt: "e.g. en, de")
                         Toggle("Include automatic subtitles", isOn: $field.options.subtitles.includeAutomatic)
                         Toggle("Embed chapters", isOn: $field.options.embedChapters)
                         Toggle("SponsorBlock: mark sponsor segments as chapters", isOn: $field.options.sponsorBlock)
@@ -107,13 +104,13 @@ struct OptionsSheet: View {
 
     private func copyCommand() {
         guard let request = app.field.plannedRequest else { return }
-        let context = BuildContext(tools: app.tools.toolPaths, coverHookExecutable: Bundle.main.executablePath ?? "",
-                                   tempFolder: app.paths.partialFolder(forJob: UUID()).path, hardwareAV1: Capabilities.hardwareAV1)
+        var context = app.buildContext // with proxy, cookies and speed limit
+        context.tempFolder = app.paths.partialFolder(forJob: UUID()).path
         do {
             let arguments = try ArgumentBuilder.arguments(for: request, context: context)
             app.copy(ArgumentBuilder.commandLine(arguments: arguments, tools: app.tools.toolPaths))
         } catch {
-            app.alert = .message("Can't build the command", "The extra yt-dlp arguments can't be read: check the quotes.")
+            app.say("Can't build the command", "The extra yt-dlp arguments can't be read: check the quotes.")
         }
     }
 }
@@ -143,7 +140,7 @@ private struct FiltersSection: View {
                 HStack {
                     Button("Select All") { field.options.filters.selectedIDs = nil }
                     Button("None") { field.options.filters.selectedIDs = [] }
-                    Stepper("Newest \(newest)", value: $newest, in: 1...max(1, collection.entries.count))
+                    Stepper("\(isChannel ? "Newest" : "First") \(newest)", value: $newest, in: 1...max(1, collection.entries.count))
                     Button("Select") { field.options.filters.selectedIDs = Array(collection.entries.prefix(newest).map(\.id)) }
                 }
                 List(collection.entries) { entry in
@@ -161,6 +158,9 @@ private struct FiltersSection: View {
             }
         }
     }
+
+    /// Channels list their newest upload first; playlists keep their own order.
+    private var isChannel: Bool { app.field.plannedRequest?.kind == .channel }
 
     private var selectionSummary: String {
         guard let ids = app.field.options.filters.selectedIDs else { return "all \(collection.entries.count.formatted())" }
@@ -188,8 +188,9 @@ private struct FiltersSection: View {
     /// yyyyMMdd strings, as yt-dlp's upload_date.
     private func optionalDate(_ title: String, _ path: WritableKeyPath<FilterOptions, String?>) -> some View {
         let formatter = DateFormatter()
+        // The day the picker shows is the day that counts (it works in the Mac's time zone).
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd"
-        formatter.timeZone = TimeZone(identifier: "UTC")
         let isOn = Binding { app.field.options.filters[keyPath: path] != nil } set: {
             app.field.options.filters[keyPath: path] = $0 ? formatter.string(from: Date()) : nil
         }

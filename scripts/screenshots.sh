@@ -18,7 +18,7 @@ say "building the Debug app"
 INCREMENTAL=1 "$ROOT/scripts/build.sh" Debug >/dev/null
 APP_BIN="$(app_path Debug)/Contents/MacOS/Cratedigger"
 mkdir -p "$BUILD_DIR/bin" "$OUT"
-[[ -x "$BUILD_DIR/bin/winid" ]] || swiftc -O "$ROOT/scripts/winid.swift" -o "$BUILD_DIR/bin/winid"
+[[ "$BUILD_DIR/bin/winid" -nt "$ROOT/scripts/winid.swift" ]] || swiftc -O "$ROOT/scripts/winid.swift" -o "$BUILD_DIR/bin/winid"
 
 # A fresh home every time, with the helper tools (copied from the smoke home if there).
 rm -rf "$SHOTS_HOME/Music" "$SHOTS_HOME/Movies" "$SHOTS_HOME/Caches" "$SHOTS_HOME/Application Support/jobs.json"
@@ -32,8 +32,8 @@ if [[ ! -d "$SHOTS_HOME/Application Support/tools" ]]; then
   fi
 fi
 
-window() { # $1 = text the window line must contain
-  "$BUILD_DIR/bin/winid" Cratedigger | awk -v f="$1" '$2 == 0 && index($0, f) { print $1; exit }'
+window() { # $1 = process ID (never another Cratedigger's window), $2 = text the line must contain
+  "$BUILD_DIR/bin/winid" Cratedigger "$1" | awk -v f="$2" '$2 == 0 && index($0, f) { print $1; exit }'
 }
 
 shoot() { # name, seconds to wait, window title, app arguments…
@@ -46,13 +46,13 @@ shoot() { # name, seconds to wait, window title, app arguments…
   CRATEDIGGER_HOME="$SHOTS_HOME" "$APP_BIN" "$@" >/dev/null 2>&1 &
   local pid=$! id=""
   for _ in $(seq 1 80); do
-    id="$(window "$title")"
+    id="$(window "$pid" "$title")"
     [[ -n "$id" ]] && break
     sleep 0.25
   done
   [[ -n "$id" ]] || fail "no \"$title\" window for $name"
   sleep "$wait"
-  screencapture -x -o -l "$(window "$title")" "$OUT/$name.png"
+  screencapture -x -o -l "$(window "$pid" "$title")" "$OUT/$name.png"
   say "captured docs/screenshots/$name.png"
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true

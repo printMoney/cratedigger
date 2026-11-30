@@ -6,6 +6,10 @@ func smokeCommand(_ arguments: [String]) async -> Never {
     guard let home = ProcessInfo.processInfo.environment["CRATEDIGGER_HOME"], !home.isEmpty else {
         fail("cdctl smoke downloads real files: run it through scripts/smoke.sh, which sets CRATEDIGGER_HOME.")
     }
+    // The run starts by deleting this home's Music, Movies, Caches and Logs folders.
+    guard AppPaths.isDisposableHome(home) else {
+        fail("cdctl smoke empties its home first, so CRATEDIGGER_HOME must be a folder of its own with “smoke” in its name.")
+    }
     let parsed = ParsedArguments(arguments, valued: ["--only"])
     let only = Set((parsed.options["--only"] ?? "").split(separator: ",").map(String.init))
     let paths = AppPaths.standard()

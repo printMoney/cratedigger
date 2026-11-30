@@ -57,6 +57,8 @@ public enum JobRunner {
         // Predictable output: no colour codes, UTF-8 in and out.
         environment["PYTHONIOENCODING"] = "utf-8"
         environment["NO_COLOR"] = "1"
+        // Test homes keep yt-dlp's cache to themselves too (it would be ~/.cache/yt-dlp).
+        if let home = base["CRATEDIGGER_HOME"], !home.isEmpty { environment["XDG_CACHE_HOME"] = AppPaths.standard(environment: base).caches.path }
         return environment
     }
 

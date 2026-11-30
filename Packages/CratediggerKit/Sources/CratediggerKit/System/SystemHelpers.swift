@@ -81,7 +81,7 @@ public enum DiskSpace {
         case .m4a: max(sourceBitrateKbps ?? 256, 128)
         case .originalAudio: sourceBitrateKbps ?? 160
         case .mp3: 320
-        case .lossless: 1000
+        case .lossless: 1400 // ALAC of YouTube's Opus, measured
         case .mp4: 4000
         case .originalVideo: 6000
         }

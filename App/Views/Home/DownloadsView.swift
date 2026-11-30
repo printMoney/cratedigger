@@ -1,7 +1,6 @@
 import AppKit
 import CratediggerKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Downloads: hero smart field, detection card, action cluster, queue (SPEC §14).
 struct DownloadsView: View {
@@ -36,12 +35,6 @@ struct DownloadsView: View {
                 EmptyStateView()
             }
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            let links = urls.flatMap { $0.isFileURL ? LinkExtractor.links(fromFileAt: $0) : [$0] }
-            guard !links.isEmpty else { return false }
-            app.field.text = links.map(\.absoluteString).joined(separator: " ")
-            return true
-        }
     }
 }
 
@@ -65,7 +58,7 @@ struct SmartFieldView: View {
                 .accessibilityLabel("Link")
             if field.text.isEmpty {
                 Button("Paste") {
-                    if let text = NSPasteboard.general.string(forType: .string) { field.text = text }
+                    app.take(urls: [], texts: NSPasteboard.general.string(forType: .string).map { [$0] } ?? [])
                 }
                 .buttonStyle(.glass)
                 .help("Paste the link from the clipboard (⌘V works too)")
@@ -85,6 +78,10 @@ struct SmartFieldView: View {
         .padding(.vertical, 14)
         .glassEffect(.regular.interactive(), in: .capsule)
         .onAppear { focused = true }
+        .onChange(of: field.text) { _, text in
+            // A single line, whatever was pasted.
+            if text.contains(where: \.isNewline) { field.text = text.split(whereSeparator: \.isNewline).joined(separator: " ") }
+        }
     }
 }
 
@@ -93,25 +90,22 @@ struct DetectionCard: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 12) {
             switch app.field.detection {
             case let .probing(classification):
-                HStack(spacing: 12) {
-                    ProgressView().controlSize(.small)
-                    Text("Looking at this \(classification.kindLabel)…").foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .frame(minHeight: 60)
+                ProbingCard(classification: classification, progress: app.field.progress)
             case let .ready(classification, result):
                 ReadyCard(classification: classification, result: result)
-            case let .failed(_, title, message):
-                Label {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title).font(.headline)
-                        Text(message).foregroundStyle(.secondary)
-                    }
-                } icon: {
+            case let .failed(_, diagnosis):
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(diagnosis.title).font(.headline)
+                        Text(diagnosis.message).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    Spacer(minLength: 12)
+                    ErrorActionButton(diagnosis: diagnosis)
+                    if ![.retry, .retryLater].contains(diagnosis.action) { Button("Try Again") { app.field.tryAgain() } }
                 }
                 .frame(minHeight: 60, alignment: .leading)
             case let .links(urls):
@@ -120,10 +114,70 @@ struct DetectionCard: View {
             case .idle, .search:
                 EmptyView()
             }
+            ListChoice()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(.regularMaterial, in: .rect(cornerRadius: 16))
+    }
+}
+
+/// While a link is looked at: for lists the title right away, and how much was found.
+private struct ProbingCard: View {
+    let classification: Classification
+    let progress: ProbeProgress?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let head = progress?.head {
+                Thumbnail(url: head.thumbnailURL, square: true, height: 60)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(FolderNaming.stripTabSuffix(head.title)).font(.headline).lineLimit(1)
+                    scanning
+                }
+            } else {
+                scanning
+            }
+            Spacer()
+        }
+        .frame(minHeight: 60)
+    }
+
+    private var scanning: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            if let found = progress?.found, found > 0 {
+                Text("Scanning… \(found.formatted()) found").monospacedDigit()
+            } else {
+                Text("Looking at this \(classification.kindLabel)…")
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// Which list of a channel, or the whole playlist a video was opened from (SPEC §6).
+private struct ListChoice: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let choice = app.field.channelTabs {
+            Picker("Tab", selection: Binding(get: { choice.selected }, set: { app.field.choose(tab: $0) })) {
+                ForEach(choice.tabs, id: \.self) { Text($0.displayName).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .help("Which of the channel's lists to download")
+        } else if let whole = app.field.isWholePlaylist {
+            Picker("Download", selection: Binding(get: { whole }, set: { app.field.choose(wholePlaylist: $0) })) {
+                Text(app.field.mode == .music ? "This song" : "This video").tag(false)
+                Text(app.field.playlistCount.map { "Whole playlist (\($0.formatted()))" } ?? "Whole playlist").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+        }
     }
 }
 
@@ -149,17 +203,30 @@ private struct ReadyCard: View {
                     if case let .item(item) = result, let duration = item.duration {
                         Label(Format.duration(duration), systemImage: "clock").foregroundStyle(.secondary).monospacedDigit()
                     }
-                    if let request = app.field.plannedRequest, let size = app.estimatedSize(request, result) {
+                    if let request, let size = SizeEstimate.bytes(request, result, archived: archived) {
                         Label("about \(Format.bytes(size))", systemImage: "internaldrive").foregroundStyle(.secondary)
                     }
                 }
                 .font(.callout)
-                if case let .item(item) = result {
-                    QualityBadge(verdict: QualityVerdict.predict(for: item, format: app.field.format))
-                }
+                if let request { QualityBadge(verdict: verdict(request)) }
             }
             Spacer(minLength: 0)
         }
+    }
+
+    private var request: JobRequest? { app.field.plannedRequest }
+
+    /// What a re-run wouldn't download again.
+    private var archived: Set<String> {
+        guard let request, request.usesArchive else { return [] }
+        return ArchiveFile.ids(in: request.archiveFile)
+    }
+
+    private func verdict(_ request: JobRequest) -> QualityVerdict {
+        if case let .item(item) = result {
+            return QualityVerdict.predict(for: item, format: ArgumentBuilder.effectiveFormat(for: request))
+        }
+        return QualityVerdict.expected(for: request)
     }
 
     /// "Discos Viajantes - Videos" → "Discos Viajantes".
@@ -186,6 +253,7 @@ private struct ReadyCard: View {
 struct ActionCluster: View {
     @Environment(AppModel.self) private var app
     @State private var showOptions = false
+    @Namespace private var glass
 
     var body: some View {
         @Bindable var field = app.field
@@ -220,10 +288,12 @@ struct ActionCluster: View {
                         .frame(minWidth: 60, maxWidth: 240)
                 }
                 .buttonStyle(.glass)
-                .help(field.plannedRequest?.destinationFolder ?? "Destination folder")
+                .glassEffectID("folder", in: glass)
+                .help(field.destinationFolder ?? "Destination folder")
 
                 Button("Options", systemImage: "slider.horizontal.3") { showOptions = true }
                     .buttonStyle(.glass)
+                    .glassEffectID("options", in: glass)
                     .fixedSize()
                     .help("Numbering, cover, tags, filters, pace…")
 
@@ -232,10 +302,11 @@ struct ActionCluster: View {
                 Button {
                     field.download()
                 } label: {
-                    Label(field.isEnqueueingLinks ? "Adding…" : "Download", systemImage: "arrow.down.circle.fill")
+                    Label(field.isAdding ? "Adding…" : "Download", systemImage: "arrow.down.circle.fill")
                         .padding(.horizontal, 6)
                 }
                 .buttonStyle(.glassProminent)
+                .glassEffectID("download", in: glass)
                 .controlSize(.large)
                 .fixedSize()
                 .keyboardShortcut(.defaultAction)
@@ -247,18 +318,12 @@ struct ActionCluster: View {
     }
 
     private var folderName: String {
-        guard let folder = app.field.plannedRequest?.destinationFolder else { return "Folder" }
+        guard let folder = app.field.destinationFolder else { return "Folder" }
         return URL(filePath: folder).lastPathComponent
     }
 
     private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Choose"
-        panel.message = "Downloads go into this folder (playlists and channels get a sub-folder)."
-        if panel.runModal() == .OK { app.field.customBaseFolder = panel.url }
+        if let folder = app.chooseFolder() { app.field.customBaseFolder = folder }
     }
 }
 

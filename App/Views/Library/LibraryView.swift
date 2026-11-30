@@ -87,7 +87,7 @@ struct LibraryView: View {
     private func quickLook(_ picked: [LibraryEntry]) {
         let files = picked.map(\.file).filter { FileManager.default.fileExists(atPath: $0.path) }
         guard let first = files.first else {
-            app.alert = .message("File not found", "It was moved, renamed or deleted since the download.")
+            app.say("File not found", "It was moved, renamed or deleted since the download.")
             return
         }
         previewFiles = files

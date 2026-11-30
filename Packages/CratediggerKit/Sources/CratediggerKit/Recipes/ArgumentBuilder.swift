@@ -57,6 +57,12 @@ public struct JobRequest: Sendable, Hashable, Codable {
     public var explicitDigits: Int?
     /// Probe says the source is lossless (flac/wav/alac/aiff): keep it lossless.
     public var sourceIsLossless: Bool
+    /// Literal file name (no extension) for one item: Download Again and name clashes.
+    public var fileName: String?
+    /// "Download again": the new file takes this one's place once it is complete.
+    public var replaces: String?
+    /// Folder and name (no extension) the file will get, as yt-dlp predicted it.
+    public var expectedFile: String?
 
     public init(url: URL, kind: LinkKind, site: Site, format: OutputFormat, options: DownloadOptions = DownloadOptions(),
                 destinationFolder: String, itemCount: Int? = nil, explicitNumber: Int? = nil, explicitDigits: Int? = nil,
@@ -74,6 +80,17 @@ public struct JobRequest: Sendable, Hashable, Codable {
     }
 
     public var usesArchive: Bool { kind.isCollection || explicitNumber != nil }
+
+    /// A list of lists (Releases, Playlists and Podcasts tabs): its entries are albums or
+    /// playlists, so counts and picks are about those, not about tracks.
+    public var isListOfLists: Bool {
+        guard kind.isCollection else { return false }
+        if kind == .artistReleases { return true }
+        return switch URLClassifier.classify(url: url).channelTab {
+        case .releases?, .playlists?, .podcasts?: true
+        default: false
+        }
+    }
 
     public var archiveFile: String {
         (destinationFolder.hasSuffix("/") ? destinationFolder : destinationFolder + "/") + AppInfo.archiveFileName
@@ -120,7 +137,11 @@ public enum ArgumentBuilder {
 
         args += ["--ffmpeg-location", context.tools.ffmpeg, "--js-runtimes", "deno:\(context.tools.deno)"]
         args += ["-P", "temp:\(context.tempFolder)", "-P", request.destinationFolder]
-        args += ["-o", FilenameTemplates.template(numbering: numbering, digits: digits, kind: request.kind, options: options)]
+        if let name = request.fileName, !request.kind.isCollection {
+            args += ["-o", FilenameTemplates.literal(name)]
+        } else {
+            args += ["-o", FilenameTemplates.template(numbering: numbering, digits: digits, kind: request.kind, options: options)]
+        }
         if request.usesArchive { args += ["--download-archive", request.archiveFile] }
         // "This video" links may carry &list=…: without this yt-dlp downloads the whole list.
         if request.kind == .single || (request.kind == .search && search == nil) { args.append("--no-playlist") }
@@ -145,7 +166,7 @@ public enum ArgumentBuilder {
         }
 
         if request.kind.isCollection || search != nil {
-            if let filter = MatchFilters.expression(for: options.filters) { args += ["--match-filters", filter] }
+            for filter in MatchFilters.expressions(for: options.filters, listOfLists: request.isListOfLists) { args += ["--match-filters", filter] }
             if let max = options.filters.maxDownloads, max > 0 { args += ["--max-downloads", String(max)] }
         }
         // Pace follows what will actually download: 3 of a 5,000-video channel is a small job.
@@ -160,6 +181,33 @@ public enum ArgumentBuilder {
         }
         args += ["--", search ?? request.url.absoluteString]
         return args
+    }
+
+    /// For logs and saved jobs: passwords in proxies, logins and headers stay in memory only.
+    public static func redacted(_ arguments: [String]) -> [String] {
+        let secretOptions: Set<String> = ["-u", "--username", "-p", "--password", "-2", "--twofactor", "--video-password", "--ap-username",
+                                          "--ap-password", "--client-certificate-password", "--add-headers", "--add-header"]
+        var hideNext = false
+        return arguments.map { argument in
+            if hideNext {
+                hideNext = false
+                return "•••"
+            }
+            if secretOptions.contains(argument) {
+                hideNext = true
+                return argument
+            }
+            if let equals = argument.firstIndex(of: "="), secretOptions.contains(String(argument[..<equals])) {
+                return argument[...equals] + "•••"
+            }
+            return redactedLine(argument)
+        }
+    }
+
+    /// "http://user:password@host" → "http://•••@host".
+    public static func redactedLine(_ line: String) -> String {
+        guard line.contains("://"), line.contains("@") else { return line }
+        return line.replacingOccurrences(of: #"([A-Za-z][A-Za-z0-9+.\-]*://)[^/@\s]+@"#, with: "$1•••@", options: .regularExpression)
     }
 
     /// Default number of results for a search job.
@@ -330,8 +378,9 @@ public enum ArgumentBuilder {
 
     public static func networkArguments(_ network: NetworkOptions) -> [String] {
         var args: [String] = []
-        if let rate = network.rateLimit?.trimmingCharacters(in: .whitespaces), !rate.isEmpty { args += ["--limit-rate", rate] }
-        if let proxy = network.proxy?.trimmingCharacters(in: .whitespaces), !proxy.isEmpty { args += ["--proxy", proxy] }
+        // A value yt-dlp would refuse must not stop every download (Settings marks it).
+        if let rate = network.rateLimit.flatMap(InputCheck.rateLimit) { args += ["--limit-rate", rate] }
+        if let proxy = network.proxy.flatMap(InputCheck.proxy) { args += ["--proxy", proxy] }
         switch network.cookies {
         case .none: break
         case .browser(let name): args += ["--cookies-from-browser", name]

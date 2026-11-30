@@ -61,6 +61,17 @@ public enum QualityVerdict: Sendable, Equatable {
         return .converted(from: source.displayName, to: AudioCodec.targetName(forExtension: ext))
     }
 
+    /// What to expect of a list before its items are known. YouTube always offers AAC and
+    /// Opus, so there only presets that change the codec convert; elsewhere it depends.
+    public static func expected(for request: JobRequest) -> QualityVerdict {
+        switch ArgumentBuilder.effectiveFormat(for: request) {
+        case .m4a: request.site == .youtube ? .noReencode(codec: "AAC", kbps: nil) : .unknown
+        case .mp3: request.site == .youtube ? .converted(from: "AAC/Opus", to: "MP3") : .unknown
+        case .lossless: .lossless(codec: request.options.losslessCodec == .flac ? "FLAC" : "ALAC")
+        case .originalAudio, .mp4, .originalVideo: .noReencode(codec: nil, kbps: nil)
+        }
+    }
+
     static let audioExtensions: Set<String> = ["m4a", "mp3", "opus", "ogg", "oga", "flac", "wav", "aiff", "aac", "m4b", "mka"]
 
     private static func meaningful(_ codec: String?) -> String? {

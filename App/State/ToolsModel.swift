@@ -50,10 +50,13 @@ final class ToolsModel {
         didSet { UserDefaults.app.set(autoUpdate, forKey: "autoUpdateTools") }
     }
 
-    /// Settings ▸ Advanced ▸ Reset: Cratedigger's own tools, updated automatically.
+    /// Settings ▸ Advanced ▸ Reset: Cratedigger's own tools, stable versions, updated automatically.
     func resetPreferences() {
         if location != .managed { location = .managed }
         autoUpdate = true
+        guard channel != .stable else { return }
+        channel = .stable
+        Task { try? await manager.setChannel(.stable) }
     }
 
     private(set) var channel: UpdateChannel = .stable
@@ -151,6 +154,25 @@ final class ToolsModel {
         } else {
             updateMessage = nil
         }
+    }
+
+    enum UpdateOutcome { case updated, nothingNewer, failed(String) }
+
+    /// "Update yt-dlp" next to an error: look now and install what is newer.
+    func updateNow() async -> UpdateOutcome {
+        guard location == .managed else { return .failed("Cratedigger uses the Homebrew tools. Update them in Terminal with: brew upgrade") }
+        let before = statuses.map(\.version)
+        await checkForUpdates(force: true)
+        if !pendingUpdates.isEmpty { await installPendingUpdates() }
+        if let installError { return .failed(installError) }
+        if statuses.map(\.version) != before { return .updated }
+        return lastCheckHadFailures ? .failed(updateMessage ?? "The download servers couldn't be reached.") : .nothingNewer
+    }
+
+    /// Reinstalls some tools. false: it didn't work (a message says why).
+    func reinstall(_ kinds: [ToolKind]) async -> Bool {
+        await install(kinds)
+        return installError == nil
     }
 
     private func install(_ kinds: [ToolKind]) async {

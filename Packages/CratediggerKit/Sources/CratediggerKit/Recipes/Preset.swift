@@ -33,6 +33,29 @@ public enum OutputFormat: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// What the finished file may be called (for "is this name taken?").
+    public func finalExtensions(_ options: DownloadOptions = DownloadOptions()) -> [String] {
+        switch self {
+        case .m4a: ["m4a", "mp3"] // MP3 sources stay MP3
+        case .originalAudio: ["opus", "m4a", "mp3", "ogg", "oga", "flac", "wav", "webm", "aac", "mka"]
+        case .mp3: ["mp3"]
+        case .lossless: options.losslessCodec == .flac ? ["flac"] : ["m4a"]
+        case .mp4: ["mp4"]
+        case .originalVideo: ["mkv", "webm", "mp4"]
+        }
+    }
+
+    /// Tells two presets with the same extension apart: "Song (ALAC).m4a".
+    public func nameLabel(_ options: DownloadOptions = DownloadOptions()) -> String {
+        switch self {
+        case .m4a: "AAC"
+        case .originalAudio, .originalVideo: "Original"
+        case .mp3: "MP3"
+        case .lossless: options.losslessCodec == .flac ? "FLAC" : "ALAC"
+        case .mp4: "MP4"
+        }
+    }
+
     /// The `-f` selector of the audio presets and of "Original" video. The MP4 preset has
     /// no `-f` (it sorts with `-S`); the probe must use `ArgumentBuilder.selectionArguments`.
     public func formatSelector(options: DownloadOptions = DownloadOptions()) -> String {

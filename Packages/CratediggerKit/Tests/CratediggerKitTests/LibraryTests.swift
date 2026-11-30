@@ -15,12 +15,12 @@ struct JobStoreTests {
 
     @Test func savesAndLoadsEveryJobField() async throws {
         let store = JobStore(file: try freshPaths().applicationSupport.appending(path: "jobs.json"))
-        #expect(await store.load().isEmpty)
+        #expect(await store.load().jobs.isEmpty)
         var saved = job("https://www.youtube.com/watch?v=abcdefghijk", state: .done, finishedAt: Date(timeIntervalSince1970: 1_790_000_100), items: 2)
         saved.diagnosis = Diagnosis(kind: .unavailable, line: "ERROR: [youtube] x: Private video", extractor: "youtube", itemID: "x")
         saved.arguments = ["--newline", "--", "https://www.youtube.com/watch?v=abcdefghijk"]
         try await store.save([saved, job("https://x.test/a", state: .queued)])
-        let loaded = await store.load()
+        let loaded = await store.load().jobs
         #expect(loaded.count == 2)
         #expect(loaded.first == saved)
     }
@@ -33,9 +33,12 @@ struct JobStoreTests {
         var text = try String(contentsOf: file, encoding: .utf8)
         text = text.replacingOccurrences(of: "\"state\":\"queued\"", with: "\"state\":\"teleporting\"")
         try text.write(to: file, atomically: true, encoding: .utf8)
-        #expect(await store.load().map(\.request.url.absoluteString) == ["https://x.test/b"])
+        #expect(await store.load().jobs.map(\.request.url.absoluteString) == ["https://x.test/b"])
+        // A damaged file is set aside and the last good list comes back.
         try Data("garbage".utf8).write(to: file)
-        #expect(await store.load().isEmpty)
+        let recovered = await store.load()
+        #expect(recovered.jobs.map(\.request.url.absoluteString) == ["https://x.test/b"] && recovered.unreadable.count == 1)
+        #expect(recovered.damagedFile.map { FileManager.default.fileExists(atPath: $0.path) } == true)
     }
 }
 
@@ -100,8 +103,8 @@ struct LibraryEntryTests {
         let own = "https://www.youtube.com/watch?v=ownpage0000"
         let channel = try job(.done, finished: [])
         #expect(item(file.path, page: own).redownloadURL(in: channel)?.absoluteString == own)
-        // A list's link is never used, and only http(s) counts (any program can write Where from).
-        #expect(item(file.path).redownloadURL(in: channel) == nil)
+        // A list's link is never used (the video ID is), and only http(s) counts: any program can write Where from.
+        #expect(item(file.path).redownloadURL(in: channel)?.absoluteString == "https://www.youtube.com/watch?v=abcdefghijk")
         WhereFroms.set(["file:///etc/passwd", "javascript:alert(1)", "--exec=ls", "https://example.com/page"], on: file.path)
         #expect(item(file.path).redownloadURL(in: channel)?.absoluteString == "https://example.com/page")
         #expect(item(file.path, page: "file:///etc/passwd").redownloadURL(in: channel)?.absoluteString == "https://example.com/page")

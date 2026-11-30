@@ -46,32 +46,65 @@ public enum ProcessRunner {
         process.standardError = err
 
         let watchdog = Watchdog()
-        let ended: (Int32, Process.TerminationReason) = try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { finished in
-                continuation.resume(returning: (finished.terminationStatus, finished.terminationReason))
+        let child = Child()
+        // A cancelled task (the user typed on, or left) must not leave its program running.
+        let ended: (Int32, Process.TerminationReason) = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                process.terminationHandler = { finished in
+                    child.ended()
+                    continuation.resume(returning: (finished.terminationStatus, finished.terminationReason))
+                }
+                do {
+                    try process.run()
+                } catch {
+                    process.terminationHandler = nil
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let pid = process.processIdentifier
+                child.started(pid)
+                // Cancelled as soon as the process ends; otherwise TERM, then KILL.
+                watchdog.task = Task.detached {
+                    do { try await Task.sleep(for: timeout) } catch { return }
+                    TimeoutMarker.mark(scratch)
+                    kill(pid, SIGTERM)
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    kill(pid, SIGKILL)
+                }
             }
-            do {
-                try process.run()
-            } catch {
-                process.terminationHandler = nil
-                continuation.resume(throwing: error)
-                return
-            }
-            let pid = process.processIdentifier
-            // Cancelled as soon as the process ends; otherwise TERM, then KILL.
-            watchdog.task = Task.detached {
-                do { try await Task.sleep(for: timeout) } catch { return }
-                TimeoutMarker.mark(scratch)
-                kill(pid, SIGTERM)
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                kill(pid, SIGKILL)
-            }
+        } onCancel: {
+            child.stop()
         }
         watchdog.task?.cancel()
+        try Task.checkCancellation()
         let output = (try? String(contentsOf: outURL, encoding: .utf8)) ?? ""
         let errorOutput = (try? String(contentsOf: errURL, encoding: .utf8)) ?? ""
         return ProcessResult(status: ended.0, killedBySignal: ended.1 == .uncaughtSignal,
                              signal: ended.1 == .uncaughtSignal ? ended.0 : nil, timedOut: TimeoutMarker.isMarked(scratch), output: output, errorOutput: errorOutput)
+    }
+
+    /// The running process, so cancelling can stop it: never after it ended (its number may
+    /// belong to another program by then).
+    final class Child: @unchecked Sendable {
+        private let lock = NSLock()
+        private var pid: pid_t?
+        private var stopped = false
+
+        func started(_ pid: pid_t) {
+            lock.withLock {
+                self.pid = pid
+                if stopped { kill(pid, SIGKILL) }
+            }
+        }
+
+        func ended() { lock.withLock { pid = nil } }
+
+        func stop() {
+            lock.withLock {
+                stopped = true
+                if let pid { kill(pid, SIGKILL) }
+            }
+        }
     }
 
     final class Watchdog: @unchecked Sendable {

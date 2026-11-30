@@ -62,9 +62,15 @@ public enum LinkExtractor {
         return KnownHost.site(for: host) != nil
     }
 
+    /// Files that may hold links. Anything else (music, videos, folders) isn't even opened.
+    static let linkFileTypes: Set<String> = ["webloc", "url", "txt", "text", "md", "markdown", "csv", "tsv"]
+    static let linkFileLimit = 2_000_000
+
     /// Links from a dropped file: `.webloc` (plist), `.url` (Internet shortcut) or text.
     public static func links(fromFileAt fileURL: URL) -> [URL] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+        guard linkFileTypes.contains(fileURL.pathExtension.lowercased()),
+              let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true,
+              (values.fileSize ?? .max) <= linkFileLimit, let data = try? Data(contentsOf: fileURL) else { return [] }
         switch fileURL.pathExtension.lowercased() {
         case "webloc":
             if let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],

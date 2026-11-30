@@ -95,8 +95,10 @@ struct JobFilesTests {
         #expect(both.lines.filter { $0.hasPrefix("$ /") }.count == 2)
         #expect(try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n$ /").count == 2)
 
+        // Off the list: the log goes, the finished song stays in the Library.
         await second.remove(id)
-        _ = try await waitUntilRemoved(second, id)
+        let hidden = try await waitUntil(second, id) { $0.hiddenFromQueue == true }
+        #expect(hidden.finished.count == 1)
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 

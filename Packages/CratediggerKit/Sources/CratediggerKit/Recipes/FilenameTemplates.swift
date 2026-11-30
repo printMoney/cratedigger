@@ -51,6 +51,11 @@ public enum FilenameTemplates {
         return regex.stringByReplacingMatches(in: template, range: range, withTemplate: NSRegularExpression.escapedTemplate(for: literal))
     }
 
+    /// A name used as it is (no fields, no folders).
+    public static func literal(_ name: String) -> String {
+        name.replacingOccurrences(of: "%", with: "%%").replacingOccurrences(of: "/", with: "⧸") + extensionPart
+    }
+
     /// Digits for numbers: from the probe's item count, minimum 2.
     public static func digits(forCount count: Int?) -> Int {
         max(2, String(max(count ?? 0, 1)).count)
@@ -62,7 +67,8 @@ public enum FilenameTemplates {
         kind: LinkKind,
         options: DownloadOptions
     ) -> String {
-        if let custom = options.customTemplate?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+        if let custom = options.customTemplate?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty,
+           InputCheck.templateProblem(custom) == nil {
             var safe = custom.replacingOccurrences(of: "/", with: "⧸")
             if case .explicit(let number) = numbering {
                 safe = withLiteralNumber(safe, String(format: "%0\(digits)d", number))

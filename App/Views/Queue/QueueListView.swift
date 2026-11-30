@@ -1,21 +1,49 @@
 import CratediggerKit
 import SwiftUI
 
-/// The queue: Active, Queued, Finished today (SPEC §14).
+/// The queue: Active, Queued, Not Finished (until dismissed), Finished Today (SPEC §14).
 struct QueueListView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let active = app.jobs.filter { $0.state.isRunning || $0.state == .paused || ($0.state == .queued && $0.resumeAt != nil) }
-        let queued = app.jobs.filter { $0.state == .queued && $0.resumeAt == nil }
-        let today = app.jobs.filter { $0.state.isFinished && Calendar.current.isDateInToday($0.finishedAt ?? $0.createdAt) }
-            .sorted { ($0.finishedAt ?? $0.createdAt) > ($1.finishedAt ?? $1.createdAt) }
+        let listed = app.jobs.filter { $0.hiddenFromQueue != true }
+        let active = listed.filter { $0.state.isRunning || $0.state == .paused || ($0.state == .queued && $0.resumeAt != nil) }
+        let queued = listed.filter { $0.state == .queued && $0.resumeAt == nil }
+        let unfinished = newestFirst(listed.filter(\.needsAttention))
+        let today = newestFirst(listed.filter { $0.state == .done && !$0.needsAttention && Calendar.current.isDateInToday($0.finishedAt ?? $0.createdAt) })
         ScrollViewReader { proxy in
             List {
                 if !active.isEmpty { section("Active", active) }
                 if !queued.isEmpty { section("Queued", queued) }
-                if !today.isEmpty { section("Finished Today", today) }
-                if active.isEmpty && queued.isEmpty && today.isEmpty {
+                if !unfinished.isEmpty {
+                    Section {
+                        rows(unfinished)
+                    } header: {
+                        HStack {
+                            Text("Not Finished")
+                            Spacer()
+                            clearButton(unfinished, "Takes these off the list. Files that were downloaded stay in the Library.")
+                        }
+                    }
+                }
+                if !today.isEmpty {
+                    Section {
+                        if app.showsFinishedToday { rows(today) }
+                    } header: {
+                        HStack {
+                            Button {
+                                withAnimation(.snappy) { app.showsFinishedToday.toggle() }
+                            } label: {
+                                Label("Finished Today (\(today.count.formatted()))", systemImage: app.showsFinishedToday ? "chevron.down" : "chevron.right")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(app.showsFinishedToday ? "Hides the finished downloads" : "Shows the finished downloads")
+                            Spacer()
+                            clearButton(today, "Takes these off the list. The files stay in the Library.")
+                        }
+                    }
+                }
+                if active.isEmpty && queued.isEmpty && unfinished.isEmpty && today.isEmpty {
                     Text("Nothing downloading. Earlier downloads are in the Library.")
                         .foregroundStyle(.secondary)
                 }
@@ -31,13 +59,26 @@ struct QueueListView: View {
         }
     }
 
+    private func newestFirst(_ jobs: [DownloadJob]) -> [DownloadJob] {
+        jobs.sorted { ($0.finishedAt ?? $0.createdAt) > ($1.finishedAt ?? $1.createdAt) }
+    }
+
     private func section(_ title: String, _ jobs: [DownloadJob]) -> some View {
-        Section(title) {
-            ForEach(jobs) { job in
-                JobRow(job: job, highlighted: app.highlightedJob == job.id)
-                    .id(job.id)
-            }
+        Section(title) { rows(jobs) }
+    }
+
+    private func rows(_ jobs: [DownloadJob]) -> some View {
+        ForEach(jobs) { job in
+            JobRow(job: job, highlighted: app.highlightedJob == job.id)
+                .id(job.id)
         }
+    }
+
+    private func clearButton(_ jobs: [DownloadJob], _ help: String) -> some View {
+        Button("Clear") { app.remove(jobs) }
+            .buttonStyle(.borderless)
+            .font(.callout)
+            .help(help)
     }
 }
 
@@ -46,6 +87,7 @@ struct JobRow: View {
     let job: DownloadJob
     var highlighted = false
     @State private var hovering = false
+    @State private var showsFailures = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -57,7 +99,7 @@ struct JobRow: View {
                 Text(job.statusLine)
                     .font(.callout)
                     .foregroundStyle(job.state == .failed ? .orange : .secondary)
-                    .lineLimit(1)
+                    .lineLimit(job.state == .failed ? 2 : 1)
                     .monospacedDigit()
                 if job.state.isRunning || job.state == .paused {
                     ProgressView(value: job.overallFraction ?? 0)
@@ -67,6 +109,7 @@ struct JobRow: View {
                 }
             }
             Spacer(minLength: 8)
+            help
             if hovering { actions } else { StatusChip(state: job.state) }
         }
         .padding(.vertical, 4)
@@ -74,8 +117,28 @@ struct JobRow: View {
         .onHover { hovering = $0 }
         .listRowBackground(highlighted ? Color.accentColor.opacity(0.12) : nil)
         .contextMenu { menu }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(job.title), \(job.statusLine)")
+    }
+
+    /// What to do about a problem: the error's own button, the failed items, an unplayable file.
+    @ViewBuilder private var help: some View {
+        Group {
+            if !job.failures.isEmpty {
+                Button(job.failures.count == 1 ? "1 Problem" : "\(job.failures.count.formatted()) Problems") { showsFailures = true }
+                    .popover(isPresented: $showsFailures, arrowEdge: .bottom) { FailureList(job: job) }
+                    .help("Which items didn't work, and why")
+            }
+            if job.state == .failed, let diagnosis = job.diagnosis {
+                ErrorActionButton(diagnosis: diagnosis, job: job)
+            }
+            if job.state == .done, job.finished.contains(where: { $0.playable == false }) {
+                Button("Get the Original") { app.downloadOriginal(of: job) }
+                    .help("QuickTime can't play this file. Downloads the original stream next to it.")
+            }
+        }
+        .controlSize(.small)
+        .fixedSize()
     }
 
     @ViewBuilder private var actions: some View {
@@ -86,8 +149,8 @@ struct JobRow: View {
             if job.state == .paused {
                 iconButton("play.fill", "Resume") { app.resume(job) }
             }
-            if job.state == .failed {
-                iconButton("arrow.clockwise", "Retry") { app.retry(job) }
+            if job.canRetry {
+                iconButton("arrow.clockwise", job.retryTitle) { app.retry(job) }
             }
             if !job.state.isFinished {
                 iconButton("xmark", "Cancel") { app.cancel(job) }
@@ -107,15 +170,42 @@ struct JobRow: View {
 
     @ViewBuilder private var menu: some View {
         Button("Copy Link") { app.copy(job.request.url.absoluteString) }
-        Button("Copy Command") { app.copy(app.commandLine(for: job)) }
+        Button("Copy Command") { app.copyCommand(for: job) }
         Button("Show Log") { app.showLog(job) }
         Divider()
-        if job.state == .failed || (job.state == .done && !job.failures.isEmpty) {
-            Button("Retry Failed Items") { app.retry(job) }
-        }
+        if job.canRetry { Button(job.retryTitle) { app.retry(job) } }
         Button("Open Folder") { NSWorkspace.shared.open(URL(filePath: job.request.destinationFolder)) }
         Divider()
-        Button(job.state.isFinished ? "Remove from List" : "Cancel and Remove", role: .destructive) { app.remove(job) }
+        Button(job.state.isFinished ? "Remove from List" : "Cancel and Remove", role: .destructive) { app.remove([job]) }
+    }
+}
+
+/// Items of a list that didn't work, each with its reason (SPEC §11).
+private struct FailureList: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let job: DownloadJob
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            List(Array(job.failures.enumerated()), id: \.offset) { _, failure in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(failure.itemID ?? failure.diagnosis.title).font(.callout.weight(.medium))
+                    Text(failure.diagnosis.message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+            }
+            HStack {
+                Spacer()
+                if job.canRetry {
+                    Button(job.retryTitle) {
+                        app.retry(job)
+                        dismiss()
+                    }
+                }
+            }
+            .padding(10)
+        }
+        .frame(width: 420, height: 260)
     }
 }
 

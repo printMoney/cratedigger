@@ -263,7 +263,8 @@ struct JobRunnerTests {
         let tools = ToolPaths(ytDlp: "/T/yt-dlp/yt-dlp_macos", ffmpeg: "/T/ffmpeg", ffprobe: "/T/ffprobe", deno: "/T/deno")
         let environment = JobRunner.environment(for: tools, base: ["PATH": "/usr/bin:/bin", "HOME": "/Users/me"])
         #expect(environment["PATH"] == "/T:/T/yt-dlp:/usr/bin:/bin")
-        #expect(environment["HOME"] == "/Users/me")
+        #expect(environment["HOME"] == "/Users/me" && environment["XDG_CACHE_HOME"] == nil)
+        #expect(JobRunner.environment(for: tools, base: ["CRATEDIGGER_HOME": "/t"])["XDG_CACHE_HOME"] == "/t/Caches")
         #expect(ProcessExit(status: 101, signaled: false).succeeded, "--max-downloads reached is a success")
     }
 }
