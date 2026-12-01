@@ -9,7 +9,8 @@ DESTINATION="platform=macOS,arch=arm64"
 
 # Debug builds live in a folder Spotlight doesn't index: the user only ever finds the Release app.
 derived_path() { # $1 = Debug|Release
-  if [[ "$1" == "Debug" ]]; then echo "$BUILD_DIR/Debug.noindex"; else echo "$BUILD_DIR/DerivedData"; fi
+  # release.sh builds into its own folder (RELEASE_DERIVED), so the copy the user runs stays untouched.
+  if [[ "$1" == "Debug" ]]; then echo "$BUILD_DIR/Debug.noindex"; else echo "${RELEASE_DERIVED:-$BUILD_DIR/DerivedData}"; fi
 }
 
 app_path() { # $1 = Debug|Release

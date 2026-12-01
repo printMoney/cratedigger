@@ -1,0 +1,30 @@
+# Builds the app and runs the unit tests. The smoke tests need real downloads and stay local.
+#
+# Runner (checked 2026-12-01 against github.com/actions/runner-images): only the
+# "xcode-27" Apple silicon image ships Xcode 27. "macos-26" and "macos-latest" stop at
+# Xcode 26. The image's default is Xcode 27.1; the project file needs 27.2, so it is selected.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v5
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Unit tests
+        run: MIN_TESTS=300 scripts/test.sh
+      - name: Release build (no errors, no warnings)
+        run: scripts/build.sh

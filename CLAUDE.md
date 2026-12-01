@@ -12,7 +12,7 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Screenshots: `scripts/screenshots.sh [names…]` → `docs/screenshots/` (real network, test home `build/home-shots` with tools copied from the smoke home; captures only our windows via `build/bin/winid` + `screencapture -l`). Review every image after a UI change.
 - String Catalogs (after changing visible texts): `scripts/strings.sh` (clean Debug build, then syncs app and kit catalogs). Check layouts with `-NSDoubleLocalizedStrings YES`.
 - App icon: `App/Resources/AppIcon.icon` (Icon Composer). Preview: `"/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" App/Resources/AppIcon.icon --export-image --output-file x.png --platform macOS --rendition Default --width 512 --height 512 --scale 1`
-- Release zip: `scripts/release.sh`
+- Release zip: `scripts/release.sh` (tests, own build folder `build/Release.noindex`, verifies and starts the unpacked app) → `build/Cratedigger.zip`
 
 ## Project file (Xcode 27.2 JSON format)
 - `Cratedigger.xcodeproj/project.xcproj`, edited with `xcrun xcodeproj …` (`init`, `setting set`, `target`, `group`, `pkg`). After a hand edit run `xcrun xcprojformatter --update Cratedigger.xcodeproj`.
@@ -52,7 +52,7 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Checking real menus and buttons without Accessibility rights: in a throwaway copy of the project (`build/…`), add a DEBUG hook that calls `NSTableView.menu(for:)` + `performActionForItem` for context menus and posts mouse `NSEvent`s at window points for SwiftUI buttons. Install signal handlers there: the crash dialog's Reopen button starts the app with the user's real folders.
 - Quitting (`applicationShouldTerminate` → `.terminateLater`): never wait for main-actor tasks there, the main thread is waiting too; work off-main and answer with `CFRunLoopPerformBlock`.
 - Closing a window dismisses its sheets through their `isPresented` binding: never let one flag mean both "needed" and "on screen" (the welcome screen didn't come back).
-- Builds: Release in `build/DerivedData` (the copy the user runs: `build.sh` refuses to replace it while it is open), Debug in `build/Debug.noindex` (hidden from Spotlight). Throwaway copies of the project go into the scratchpad, not into `build/`.
+- Builds: Release in `build/DerivedData` (the copy the user runs: `build.sh` refuses to replace it while it is open), Debug in `build/Debug.noindex` (hidden from Spotlight), the published zip from `build/Release.noindex`. Release builds are stripped (`DEPLOYMENT_POSTPROCESSING`), or they carry home-folder paths. Throwaway copies of the project go into the scratchpad, not into `build/`.
 - The app can list its own windows with the Accessibility API (`AXUIElementCreateApplication(getpid())`, on the main thread, no permission needed): that is how unnamed controls, row actions and layout gaps were checked, from a throwaway copy.
 - A bar over a `List` needs `.scrollEdgeEffectStyle(.hard, for: .top)`; hiding the toolbar background switches the edge effect off and rows shine through. Check it in an active window.
 - `NSApp.applicationIconImage` can be a placeholder: draw `NSImage(named: "AppIcon")`.
