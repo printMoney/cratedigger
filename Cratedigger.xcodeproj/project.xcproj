@@ -72,7 +72,7 @@
         "INFOPLIST_FILE": "App/Resources/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Cratedigger",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.music",
-        "INFOPLIST_KEY_NSHumanReadableCopyright": "MIT License. Built on yt-dlp, FFmpeg and Deno.",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "Free software, MIT License",
         "LD_RUNPATH_SEARCH_PATHS": "@executable_path/../Frameworks",
         "LM_FILTER_WARNINGS": "YES",
         "MARKETING_VERSION": "1.0.0",

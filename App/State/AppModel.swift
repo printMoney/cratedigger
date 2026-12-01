@@ -66,6 +66,10 @@ final class AppModel: SmartFieldHost {
     private(set) var engine: DownloadEngine
     private(set) var probeService: ProbeService
     private(set) var jobs: [DownloadJob] = []
+    /// Every finished file, newest description first; rebuilt only when files change.
+    private(set) var library: [LibraryEntry] = []
+    /// Library files that aren't where they were saved.
+    private(set) var missingFiles: Set<String> = []
     /// The queue in numbers (menu bar, Dock, badge).
     private(set) var summary = QueueSummary([])
     /// Links from the menu bar or the hotkey that are being looked at.
@@ -83,7 +87,11 @@ final class AppModel: SmartFieldHost {
     var selection: SidebarItem? = .downloads
     var settingsPane = DemoOptions.settingsTab.flatMap(SettingsPane.init(rawValue:)) ?? .general
     var showsFinishedToday = true
-    /// A job to scroll to and highlight (duplicate links focus their job).
+    /// ⌘L: the link field takes the keyboard.
+    private(set) var fieldFocusRequest = 0
+    /// ⌘F: the Library's search field does, once it is there.
+    var wantsSearchFocus = false
+    /// A job to scroll to and select (duplicate links focus their job).
     var highlightedJob: UUID?
     private(set) var alert: AppAlert?
     /// Job whose log sheet is open.
@@ -142,6 +150,7 @@ final class AppModel: SmartFieldHost {
             listLoaded = true
             await engine.restore(loaded.jobs)
             jobs = await engine.allJobs()
+            library = LibraryEntry.all(in: jobs)
             updateSummary()
             offerToResume()
             if let damaged = loaded.damagedFile {
@@ -197,6 +206,18 @@ final class AppModel: SmartFieldHost {
             openMainWindow?()
         }
         NSApp.activate()
+    }
+
+    func focusField() {
+        selection = .downloads
+        showMainWindow()
+        fieldFocusRequest += 1
+    }
+
+    func findInLibrary() {
+        selection = .library
+        showMainWindow()
+        wantsSearchFocus = true
     }
 
     /// SPEC §5: what didn't finish last time is offered, once a window is there to ask in
@@ -425,6 +446,19 @@ final class AppModel: SmartFieldHost {
 
     // MARK: - Library
 
+    /// Looks which Library files are gone (off the main thread: they may be on a slow disk).
+    func checkLibraryFiles() async {
+        let paths = library.map(\.file.path)
+        let missing = await Task.detached { Set(paths.filter { !FileManager.default.fileExists(atPath: $0) }) }.value
+        if missing != missingFiles { missingFiles = missing }
+    }
+
+    func reveal(files: [URL]) {
+        let present = files.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !present.isEmpty else { return say("File not found", "It was moved, renamed or deleted since the download.") }
+        NSWorkspace.shared.activateFileViewerSelecting(present)
+    }
+
     /// Downloads a finished file's own page again with another preset (SPEC §14 Library).
     func downloadAgain(_ row: LibraryEntry, as format: OutputFormat) {
         guard let job = jobs.first(where: { $0.id == row.jobID }), let item = job.finished.first(where: { $0.filepath == row.file.path }) else { return }
@@ -503,6 +537,30 @@ final class AppModel: SmartFieldHost {
     func retry(_ job: DownloadJob) { let engine = engine; Task { await engine.retry(job.id) } }
     /// Off the list; finished files stay in the Library.
     func remove(_ jobs: [DownloadJob]) { let engine = engine; Task { for job in jobs { await engine.remove(job.id) } } }
+
+    /// Pauses what runs, or resumes what is paused.
+    func togglePause(_ jobs: [DownloadJob]) {
+        let running = jobs.filter(\.canPause)
+        if running.isEmpty { jobs.filter { $0.state == .paused }.forEach(resume) } else { running.forEach(pause) }
+    }
+
+    /// ⌫ in the queue: downloads that still run are asked about first.
+    func askToRemove(_ jobs: [DownloadJob]) {
+        let active = jobs.filter { !$0.state.isFinished }
+        guard !active.isEmpty else { return remove(jobs) }
+        Task {
+            let answer = await ask(active.count == 1 ? "Cancel “\(active[0].title)”?" : "Cancel \(active.count) downloads?",
+                                   "They are taken off the list. Files that are already complete stay in the Library.",
+                                   [.init(title: "Cancel and Remove", isDestructive: true)], dismissTitle: "Keep")
+            if answer == 0 { remove(jobs) }
+        }
+    }
+
+    /// Double-click: the file itself, or where a list's files are.
+    func open(_ job: DownloadJob) {
+        guard job.finished.count == 1, FileManager.default.fileExists(atPath: job.finished[0].filepath) else { return reveal(job) }
+        NSWorkspace.shared.open(URL(filePath: job.finished[0].filepath))
+    }
 
     func showLog(_ job: DownloadJob) { logJob = job }
 
@@ -651,14 +709,18 @@ final class AppModel: SmartFieldHost {
     private func apply(_ event: EngineEvent) {
         switch event {
         case let .updated(job):
+            var filesChanged = !job.finished.isEmpty
             if let index = jobs.firstIndex(where: { $0.id == job.id }) {
                 if let notice = DownloadNotice.between(jobs[index], job) { notify(notice) }
+                filesChanged = jobs[index].finished != job.finished
                 jobs[index] = job
             } else {
                 jobs.append(job)
             }
+            if filesChanged { library = LibraryEntry.all(in: jobs) }
         case let .removed(id):
             jobs.removeAll { $0.id == id }
+            library = LibraryEntry.all(in: jobs)
         }
         updateSummary()
         scheduleSave()

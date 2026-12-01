@@ -16,7 +16,7 @@ struct ToolsSettingsView: View {
                         HStack(spacing: 8) {
                             Text(status?.version ?? (status == nil ? "…" : "Not working"))
                                 .monospacedDigit()
-                                .foregroundStyle(status?.runs == false ? .orange : .primary)
+                                .foregroundStyle(status?.runs == false ? .caution : .primary)
                             statusIcon(status)
                         }
                     } label: {
@@ -60,7 +60,7 @@ struct ToolsSettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if let error = tools.installError {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.caution)
                             .textSelection(.enabled)
                     }
                     if let message = tools.updateMessage {
@@ -110,7 +110,7 @@ struct ToolsSettingsView: View {
     @ViewBuilder private func statusIcon(_ status: ToolStatus?) -> some View {
         if let status {
             Image(systemName: status.runs ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(status.runs ? .green : .orange)
+                .foregroundStyle(status.runs ? .good : .caution)
                 .help(status.runs ? "Runs correctly" : "Problem: \(status.detail)")
                 .accessibilityLabel(status.runs ? "Runs correctly" : "Problem: \(status.detail)")
         } else {

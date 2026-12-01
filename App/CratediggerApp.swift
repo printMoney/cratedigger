@@ -66,7 +66,7 @@ struct CratediggerApp: App {
         // Opening the app opens its window, even if it was closed when the app last quit.
         .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
-        .commands { WindowCommands(app: app) }
+        .commands { AppCommands(app: app) }
         Settings {
             SettingsView()
                 .environment(tools)
@@ -83,27 +83,5 @@ struct CratediggerApp: App {
                 .environment(app)
         }
         .menuBarExtraStyle(.window)
-    }
-}
-
-/// Reopening the main window needs SwiftUI's `openWindow`, also when no window is left.
-private struct WindowCommands: Commands {
-    let app: AppModel
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some Commands {
-        let _ = remember()
-        CommandGroup(after: .toolbar) {
-            Button("Show Downloads") {
-                app.selection = .downloads
-                app.showMainWindow()
-            }
-            .keyboardShortcut("0")
-        }
-    }
-
-    private func remember() {
-        let openWindow = openWindow
-        app.openMainWindow = { openWindow(id: "main") }
     }
 }

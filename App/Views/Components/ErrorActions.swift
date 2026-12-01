@@ -45,7 +45,7 @@ struct CommitField: View {
             if let problem = problem(draft) {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.caution)
             }
         }
         .onAppear { draft = value }

@@ -22,7 +22,7 @@ struct GeneralSettingsView: View {
                         Button("Open…") { SMAppService.openSystemSettingsLoginItems() }
                     }
                 }
-                if let loginProblem { Label(loginProblem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                if let loginProblem { Label(loginProblem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution) }
             }
             Section("Menu bar") {
                 Toggle("Show the icon in the menu bar", isOn: $settings.showMenuBarIcon)
@@ -36,7 +36,7 @@ struct GeneralSettingsView: View {
                 LabeledContent("Download the link in the clipboard") { HotKeyField(hotKey: $settings.hotKey) }
                 if let hotKey = settings.hotKey, HotKeyCenter.isUsedByMacOS(hotKey) {
                     Label("macOS uses \(hotKey.display) itself, so it won't reach \(AppInfo.name). Choose another one.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.caution)
                 }
             } header: {
                 Text("Hotkey")
@@ -90,7 +90,7 @@ struct HotKeyField: View {
                         .accessibilityLabel("Switch the hotkey off")
                 }
             }
-            if let problem { Text(problem).font(.callout).foregroundStyle(.orange) }
+            if let problem { Text(problem).font(.callout).foregroundStyle(.caution) }
         }
         .onDisappear(perform: stop)
     }

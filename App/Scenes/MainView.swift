@@ -29,6 +29,7 @@ struct MainView: View {
         }
         .navigationTitle(app.selection?.title ?? AppInfo.name)
         .frame(minWidth: 900, minHeight: 600)
+        .background(WindowFrameKeeper())
         .toolbar {
             if !tools.toolsMissing, !tools.statuses.isEmpty, !tools.allRunning {
                 Button("Fix Tools…", systemImage: "exclamationmark.triangle") {

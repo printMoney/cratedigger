@@ -183,15 +183,13 @@ struct NetworkSettingsView: View {
                 if case let .file(path) = settings.cookies {
                     LabeledContent("File", value: (path as NSString).abbreviatingWithTildeInPath)
                 }
-            } header: {
-                Text("Cookies")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Cookies let Cratedigger see what your browser account sees: age-restricted, members-only and private playlists.")
                     Text("Firefox works without questions; Chrome-family browsers ask for Keychain access; Safari needs Full Disk Access for Cratedigger.")
                     Label("Using your main Google account for very large downloads can get it flagged; a secondary account is safer.",
                           systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.caution)
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -238,7 +236,7 @@ struct AdvancedSettingsView: View {
                             problem: { (try? ShellQuote.split($0)) == nil ? "These arguments can't be read: check the quotes." : nil },
                             normalize: { $0.trimmingCharacters(in: .whitespaces) })
                 if let warning {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution)
                 }
             } header: {
                 Text("Every download")

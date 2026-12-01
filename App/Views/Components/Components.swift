@@ -1,11 +1,18 @@
 import CratediggerKit
 import SwiftUI
 
+extension ShapeStyle where Self == Color {
+    /// Orange and green that can be read as text, in light and dark.
+    static var caution: Color { .orange.mix(with: .primary, by: 0.33) }
+    static var good: Color { .green.mix(with: .primary, by: 0.4) }
+}
+
 /// Remote artwork with a quiet placeholder; square for music, 16:9 for video.
 struct Thumbnail: View {
     let url: URL?
     var square = true
     var height: CGFloat = 44
+    var symbol: String?
 
     var body: some View {
         let width = square ? height : height * 16 / 9
@@ -15,29 +22,31 @@ struct Thumbnail: View {
             } else {
                 ZStack {
                     Rectangle().fill(.quaternary)
-                    Image(systemName: square ? "music.note" : "film")
+                    Image(systemName: symbol ?? (square ? "music.note" : "film"))
                         .font(.system(size: height * 0.35))
                         .foregroundStyle(.secondary)
                 }
             }
         }
         .frame(width: width, height: height)
-        .clipShape(.rect(cornerRadius: max(4, height / 9)))
+        .clipShape(.rect(cornerRadius: max(6, height / 9)))
         .accessibilityHidden(true)
     }
 }
 
 /// Job state as a small coloured capsule.
 struct StatusChip: View {
+    @Environment(\.backgroundProminence) private var prominence
     let state: DownloadJob.State
 
     var body: some View {
+        let isSelected = prominence == .increased
         Text(title)
             .font(.caption.weight(.medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .foregroundStyle(color)
-            .background(color.opacity(0.14), in: .capsule)
+            .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(textColor))
+            .background((isSelected ? Color.white : color).opacity(0.16), in: .capsule)
     }
 
     private var title: String {
@@ -54,10 +63,20 @@ struct StatusChip: View {
 
     private var color: Color {
         switch state {
-        case .queued, .paused, .cancelled: .secondary
+        case .queued, .paused, .cancelled: .gray
         case .downloading, .processing: .accentColor
         case .done: .green
         case .failed: .orange
+        }
+    }
+
+    /// Dark enough (light enough) to read on its own tint.
+    private var textColor: Color {
+        switch state {
+        case .queued, .paused, .cancelled: .secondary
+        case .downloading, .processing: .accentColor.mix(with: .primary, by: 0.3)
+        case .done: .good
+        case .failed: .caution
         }
     }
 }
@@ -70,7 +89,7 @@ struct QualityBadge: View {
         if let text = verdict.badge {
             Label(text, systemImage: verdict.isReencode ? "arrow.triangle.2.circlepath" : "checkmark.seal.fill")
                 .font(.callout.weight(.medium))
-                .foregroundStyle(verdict.isReencode ? .orange : .green)
+                .foregroundStyle(verdict.isReencode ? .caution : .good)
                 .help(verdict.isReencode
                       ? "The sound is converted into another format; a little quality is lost."
                       : "The original stream is kept: no quality is lost.")
@@ -88,5 +107,14 @@ struct KindChip: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(.quaternary, in: .capsule)
+    }
+}
+
+/// A warning line under a field or in a card.
+struct WarningLabel: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution)
     }
 }

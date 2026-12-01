@@ -76,7 +76,7 @@ struct OptionsSheet: View {
                             .multilineTextAlignment(.trailing)
                     }
                     if let warning = extraArgumentsWarning {
-                        Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution)
                     }
                 }
             }
@@ -92,7 +92,8 @@ struct OptionsSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 560, height: 620)
+        // Fits into the smallest window.
+        .frame(width: 560, height: 560)
     }
 
     private var extraArgumentsWarning: String? {
@@ -140,7 +141,10 @@ private struct FiltersSection: View {
                 HStack {
                     Button("Select All") { field.options.filters.selectedIDs = nil }
                     Button("None") { field.options.filters.selectedIDs = [] }
+                    Spacer()
                     Stepper("\(isChannel ? "Newest" : "First") \(newest)", value: $newest, in: 1...max(1, collection.entries.count))
+                        .monospacedDigit()
+                        .fixedSize()
                     Button("Select") { field.options.filters.selectedIDs = Array(collection.entries.prefix(newest).map(\.id)) }
                 }
                 List(collection.entries) { entry in
@@ -153,6 +157,7 @@ private struct FiltersSection: View {
                     }
                 }
                 .frame(height: 200)
+                .accessibilityLabel("Items")
             } header: {
                 Text("Pick items (\(selectionSummary))")
             }

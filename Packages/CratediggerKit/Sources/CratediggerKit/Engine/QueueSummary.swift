@@ -29,6 +29,46 @@ public struct QueueSummary: Sendable, Equatable {
     }
 }
 
+/// The queue as the window lists it (SPEC §14).
+public struct QueueSections: Sendable, Equatable {
+    public var active: [DownloadJob] = []
+    public var queued: [DownloadJob] = []
+    /// Failed, cancelled or finished with problems: listed until dealt with.
+    public var unfinished: [DownloadJob] = []
+    public var finishedToday: [DownloadJob] = []
+
+    public var isEmpty: Bool { active.isEmpty && queued.isEmpty && unfinished.isEmpty && finishedToday.isEmpty }
+    /// In the order they are shown.
+    public var all: [DownloadJob] { active + queued + unfinished + finishedToday }
+
+    public init(_ jobs: [DownloadJob], calendar: Calendar = .current, now: Date = Date()) {
+        for job in jobs where job.hiddenFromQueue != true {
+            if job.state.isRunning || job.state == .paused || (job.state == .queued && job.resumeAt != nil) {
+                active.append(job)
+            } else if job.state == .queued {
+                queued.append(job)
+            } else if job.needsAttention {
+                unfinished.append(job)
+            } else if calendar.isDate(job.finishedAt ?? job.createdAt, inSameDayAs: now) {
+                finishedToday.append(job)
+            }
+        }
+        let newestFirst: (DownloadJob, DownloadJob) -> Bool = { ($0.finishedAt ?? $0.createdAt) > ($1.finishedAt ?? $1.createdAt) }
+        unfinished.sort(by: newestFirst)
+        finishedToday.sort(by: newestFirst)
+    }
+}
+
+public extension DownloadJob {
+    /// Stays on the list until it is dealt with or dismissed, not just today.
+    var needsAttention: Bool {
+        state == .failed || state == .cancelled || (state == .done && (!failures.isEmpty || finished.contains { $0.playable == false }))
+    }
+
+    var canRetry: Bool { state == .failed || state == .cancelled || (state == .done && !failures.isEmpty) }
+    var canPause: Bool { state.isRunning || state == .queued }
+}
+
 /// Something worth telling while the user is elsewhere (SPEC §14 Notifications).
 public struct DownloadNotice: Sendable, Equatable {
     public enum Kind: String, Sendable {

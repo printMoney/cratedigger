@@ -80,7 +80,7 @@ struct OnboardingView: View {
     @ViewBuilder private var footerText: some View {
         if let error = tools.installError {
             Label(error, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(.caution)
                 .lineLimit(3)
                 .font(.callout)
         } else if tools.isInstalling {
@@ -153,12 +153,12 @@ private struct ToolRow: View {
             Label("Installing", systemImage: "shippingbox").foregroundStyle(.secondary)
         case .done:
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(.good)
                 .font(.title3)
                 .accessibilityLabel("Installed")
         case let .failed(message):
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(.caution)
                 .font(.title3)
                 .help(message)
                 .accessibilityLabel("Failed: \(message)")

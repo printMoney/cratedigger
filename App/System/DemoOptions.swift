@@ -18,6 +18,8 @@ import SwiftUI
 ///   --demo-max <n>            limit the download to n items
 ///   --demo-mode music|video   choose the mode without remembering it
 ///   --demo-tab library|…      open a sidebar section
+///   --demo-appearance light|dark  look, whatever the Mac uses
+///   --demo-options            open the Options sheet with the link
 enum DemoOptions {
     #if DEBUG
     private static let arguments = CommandLine.arguments
@@ -27,6 +29,7 @@ enum DemoOptions {
     static var notifications: Bool { arguments.contains("--demo-notifications") }
     static var confirmsQuit: Bool { arguments.contains("--demo-quit-yes") }
     static var clipboardLink: Bool { arguments.contains("--demo-clipboard-link") }
+    static var showsOptions: Bool { arguments.contains("--demo-options") }
     /// Screenshots of other things than the question.
     static var skipsResumeOffer: Bool { arguments.contains("--demo-tab") || arguments.contains("--demo-panel") }
 
@@ -38,6 +41,7 @@ enum DemoOptions {
     static func applyLaunchState(to app: AppModel) {
         // Screenshots look like real use only when the window is active.
         if arguments.contains(where: { $0.hasPrefix("--demo-") }) { NSApplication.shared.activate() }
+        if let look = value(after: "--demo-appearance") { NSApp.appearance = NSAppearance(named: look == "light" ? .aqua : .darkAqua) }
         if let tab = value(after: "--demo-tab").flatMap(SidebarItem.init(rawValue:)) { app.selection = tab }
         if arguments.contains("--demo-panel") { showPanel(app) }
         if arguments.contains("--demo-not-now") {
@@ -79,6 +83,7 @@ enum DemoOptions {
     static let notifications = false
     static let confirmsQuit = false
     static let clipboardLink = false
+    static let showsOptions = false
     static let skipsResumeOffer = false
     static func applyLaunchState(to app: AppModel) {}
     #endif

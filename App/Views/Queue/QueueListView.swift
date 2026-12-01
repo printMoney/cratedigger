@@ -4,55 +4,43 @@ import SwiftUI
 /// The queue: Active, Queued, Not Finished (until dismissed), Finished Today (SPEC §14).
 struct QueueListView: View {
     @Environment(AppModel.self) private var app
+    let sections: QueueSections
+    @State private var selection: Set<DownloadJob.ID> = []
 
     var body: some View {
-        let listed = app.jobs.filter { $0.hiddenFromQueue != true }
-        let active = listed.filter { $0.state.isRunning || $0.state == .paused || ($0.state == .queued && $0.resumeAt != nil) }
-        let queued = listed.filter { $0.state == .queued && $0.resumeAt == nil }
-        let unfinished = newestFirst(listed.filter(\.needsAttention))
-        let today = newestFirst(listed.filter { $0.state == .done && !$0.needsAttention && Calendar.current.isDateInToday($0.finishedAt ?? $0.createdAt) })
         ScrollViewReader { proxy in
-            List {
-                if !active.isEmpty { section("Active", active) }
-                if !queued.isEmpty { section("Queued", queued) }
-                if !unfinished.isEmpty {
-                    Section {
-                        rows(unfinished)
-                    } header: {
-                        HStack {
-                            Text("Not Finished")
-                            Spacer()
-                            clearButton(unfinished, "Takes these off the list. Files that were downloaded stay in the Library.")
-                        }
-                    }
-                }
-                if !today.isEmpty {
-                    Section {
-                        if app.showsFinishedToday { rows(today) }
-                    } header: {
-                        HStack {
-                            Button {
-                                withAnimation(.snappy) { app.showsFinishedToday.toggle() }
-                            } label: {
-                                Label("Finished Today (\(today.count.formatted()))", systemImage: app.showsFinishedToday ? "chevron.down" : "chevron.right")
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityHint(app.showsFinishedToday ? "Hides the finished downloads" : "Shows the finished downloads")
-                            Spacer()
-                            clearButton(today, "Takes these off the list. The files stay in the Library.")
-                        }
-                    }
-                }
-                if active.isEmpty && queued.isEmpty && unfinished.isEmpty && today.isEmpty {
-                    Text("Nothing downloading. Earlier downloads are in the Library.")
-                        .foregroundStyle(.secondary)
+            List(selection: $selection) {
+                section("Active", sections.active)
+                section("Queued", sections.queued)
+                section("Not Finished", sections.unfinished, clearing: "Takes these off the list. Files that were downloaded stay in the Library.")
+                if !sections.finishedToday.isEmpty {
+                    finishedHeader
+                    if app.showsFinishedToday { rows(sections.finishedToday) }
                 }
             }
             .listStyle(.inset)
-            // Rows added in quick succession kept the list's default height (24) and were cut off.
-            .environment(\.defaultMinListRowHeight, JobRow.minimumHeight)
-            .onChange(of: app.highlightedJob) { _, id in
+            .scrollContentBackground(.hidden)
+            .contentMargins(.top, 0, for: .scrollContent)
+            .accessibilityLabel("Downloads")
+            // Rows added in quick succession kept the list's default height (24) and were cut off:
+            // the rows say how tall they are.
+            .environment(\.defaultMinListRowHeight, 1)
+            .contextMenu(forSelectionType: DownloadJob.ID.self) { ids in
+                JobMenu(jobs: jobs(ids))
+            } primaryAction: { ids in
+                for job in jobs(ids) { app.open(job) }
+            }
+            .onDeleteCommand { app.askToRemove(selected) }
+            .onKeyPress(.space) {
+                guard !selected.isEmpty else { return .ignored }
+                app.togglePause(selected)
+                return .handled
+            }
+            .focusedSceneValue(\.selectedDownloads, SelectedDownloads(selected))
+            .onChange(of: app.highlightedJob, initial: true) { _, id in
                 guard let id else { return }
+                app.highlightedJob = nil
+                selection = [id]
                 withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) }
             }
         }
@@ -61,18 +49,56 @@ struct QueueListView: View {
         }
     }
 
-    private func newestFirst(_ jobs: [DownloadJob]) -> [DownloadJob] {
-        jobs.sorted { ($0.finishedAt ?? $0.createdAt) > ($1.finishedAt ?? $1.createdAt) }
+    private var selected: [DownloadJob] { jobs(selection) }
+
+    private func jobs(_ ids: Set<DownloadJob.ID>) -> [DownloadJob] {
+        sections.all.filter { ids.contains($0.id) }
     }
 
-    private func section(_ title: String, _ jobs: [DownloadJob]) -> some View {
-        Section(title) { rows(jobs) }
+    @ViewBuilder private func section(_ title: String, _ jobs: [DownloadJob], clearing help: String? = nil) -> some View {
+        if !jobs.isEmpty {
+            header {
+                Text(title).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let help { clearButton(jobs, help) }
+            }
+            rows(jobs)
+        }
     }
 
     private func rows(_ jobs: [DownloadJob]) -> some View {
         ForEach(jobs) { job in
-            JobRow(job: job, highlighted: app.highlightedJob == job.id)
-                .id(job.id)
+            JobRow(job: job, isSelected: selection.contains(job.id))
+                .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                .alignmentGuide(.listRowSeparatorLeading) { _ in JobRow.textInset }
+        }
+    }
+
+    /// A plain row: the system's section headers stick to the top, which the controls already occupy.
+    private func header(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(content: content)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(height: 26, alignment: .bottom)
+            .padding(.bottom, 5)
+            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+            .listRowSeparator(.hidden, edges: .top)
+            .selectionDisabled()
+    }
+
+    private var finishedHeader: some View {
+        header {
+            Button {
+                withAnimation(.snappy) { app.showsFinishedToday.toggle() }
+            } label: {
+                Label("Finished Today (\(sections.finishedToday.count.formatted()))",
+                      systemImage: app.showsFinishedToday ? "chevron.down" : "chevron.right")
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHint(app.showsFinishedToday ? "Hides the finished downloads" : "Shows the finished downloads")
+            Spacer()
+            clearButton(sections.finishedToday, "Takes these off the list. The files stay in the Library.")
         }
     }
 
@@ -84,25 +110,58 @@ struct QueueListView: View {
     }
 }
 
+/// What can be done with one or several downloads (context menu and the Download menu).
+struct JobMenu: View {
+    @Environment(AppModel.self) private var app
+    let jobs: [DownloadJob]
+
+    var body: some View {
+        let pausable = jobs.filter(\.canPause), paused = jobs.filter { $0.state == .paused }, retriable = jobs.filter(\.canRetry)
+        if jobs.count == 1, let job = jobs.first {
+            if !job.finished.isEmpty { Button("Open") { app.open(job) } }
+            Button("Show in Finder") { app.reveal(job) }
+            Divider()
+        }
+        if !pausable.isEmpty { Button("Pause") { pausable.forEach(app.pause) } }
+        if !paused.isEmpty { Button("Resume") { paused.forEach(app.resume) } }
+        if !retriable.isEmpty { Button(retriable.count == 1 ? retriable[0].retryTitle : "Retry") { retriable.forEach(app.retry) } }
+        let active = jobs.filter { !$0.state.isFinished }
+        if !active.isEmpty { Button("Cancel") { active.forEach(app.cancel) } }
+        if !pausable.isEmpty || !paused.isEmpty || !retriable.isEmpty || !active.isEmpty { Divider() }
+        Button(jobs.count == 1 ? "Copy Link" : "Copy Links") { app.copy(jobs.map(\.request.url.absoluteString).joined(separator: "\n")) }
+        if jobs.count == 1, let job = jobs.first {
+            Button("Copy Command") { app.copyCommand(for: job) }
+            Button("Show Log") { app.showLog(job) }
+        }
+        Divider()
+        Button(active.isEmpty ? "Remove from List" : "Cancel and Remove", role: .destructive) { app.remove(jobs) }
+    }
+}
+
 struct JobRow: View {
     /// Picture plus padding; a little more while there is a progress bar.
     static let minimumHeight: CGFloat = 60
+    private nonisolated static let picture: CGFloat = 44
+    private nonisolated static let spacing: CGFloat = 12
+    /// Where the text starts (the separators start there, too).
+    nonisolated static let textInset = picture + spacing
     @Environment(AppModel.self) private var app
+    @Environment(\.backgroundProminence) private var prominence
     let job: DownloadJob
-    var highlighted = false
+    var isSelected = false
     @State private var hovering = false
     @State private var showsFailures = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            Thumbnail(url: job.thumbnailURL, square: job.isMusic, height: 44)
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: Self.spacing) {
+            Thumbnail(url: job.thumbnailURL, height: Self.picture, symbol: job.isMusic ? "music.note" : "film")
+            VStack(alignment: .leading, spacing: 3) {
                 Text(job.title)
                     .lineLimit(1)
                     .font(.body.weight(.medium))
                 Text(job.statusLine)
                     .font(.callout)
-                    .foregroundStyle(job.state == .failed ? .orange : .secondary)
+                    .foregroundStyle(job.state == .failed && prominence != .increased ? AnyShapeStyle(.caution) : AnyShapeStyle(.secondary))
                     .lineLimit(job.state == .failed ? 2 : 1)
                     .monospacedDigit()
                 if job.state.isRunning || job.state == .paused {
@@ -110,19 +169,32 @@ struct JobRow: View {
                         .progressViewStyle(.linear)
                         .controlSize(.small)
                         .opacity(job.overallFraction == nil ? 0.4 : 1)
+                        .accessibilityHidden(true)
                 }
             }
             Spacer(minLength: 8)
             help
-            if hovering { actions } else { StatusChip(state: job.state) }
+            // Both always take their space, so nothing moves when the pointer comes.
+            ZStack(alignment: .trailing) {
+                StatusChip(state: job.state).opacity(showsActions ? 0 : 1)
+                actions.opacity(showsActions ? 1 : 0)
+            }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
+        .frame(minHeight: Self.minimumHeight)
         .contentShape(.rect)
         .onHover { hovering = $0 }
-        .listRowBackground(highlighted ? Color.accentColor.opacity(0.12) : nil)
-        .contextMenu { menu }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(job.title), \(job.statusLine)")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(job.title)
+        .accessibilityValue(spokenStatus)
+        .accessibilityActions { accessibilityActions }
+    }
+
+    private var showsActions: Bool { hovering || isSelected }
+
+    private var spokenStatus: String {
+        guard job.state.isRunning || job.state == .paused, let fraction = job.overallFraction else { return job.statusLine }
+        return "\(job.statusLine), \(fraction.formatted(.percent.precision(.fractionLength(0))))"
     }
 
     /// What to do about a problem: the error's own button, the failed items, an unplayable file.
@@ -146,41 +218,33 @@ struct JobRow: View {
     }
 
     @ViewBuilder private var actions: some View {
-        HStack(spacing: 4) {
-            if job.state.isRunning || job.state == .queued {
-                iconButton("pause.fill", "Pause") { app.pause(job) }
-            }
-            if job.state == .paused {
-                iconButton("play.fill", "Resume") { app.resume(job) }
-            }
-            if job.canRetry {
-                iconButton("arrow.clockwise", job.retryTitle) { app.retry(job) }
-            }
-            if !job.state.isFinished {
-                iconButton("xmark", "Cancel") { app.cancel(job) }
-            }
+        HStack(spacing: 2) {
+            if job.canPause { iconButton("pause.fill", "Pause") { app.pause(job) } }
+            if job.state == .paused { iconButton("play.fill", "Resume") { app.resume(job) } }
+            if job.canRetry { iconButton("arrow.clockwise", job.retryTitle) { app.retry(job) } }
+            if !job.state.isFinished { iconButton("xmark", "Cancel") { app.cancel(job) } }
             iconButton("magnifyingglass", "Show in Finder") { app.reveal(job) }
         }
+        .frame(minWidth: 84, alignment: .trailing)
+    }
+
+    /// Everything the pointer finds in the row, for VoiceOver.
+    @ViewBuilder private var accessibilityActions: some View {
+        if job.canPause { Button("Pause") { app.pause(job) } }
+        if job.state == .paused { Button("Resume") { app.resume(job) } }
+        if job.canRetry { Button(job.retryTitle) { app.retry(job) } }
+        if !job.state.isFinished { Button("Cancel") { app.cancel(job) } }
+        Button("Show in Finder") { app.reveal(job) }
+        Button("Show Log") { app.showLog(job) }
     }
 
     private func iconButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).frame(width: 22, height: 22)
+            Image(systemName: symbol).frame(width: 24, height: 24).contentShape(.rect)
         }
         .buttonStyle(.borderless)
         .help(title)
         .accessibilityLabel(title)
-    }
-
-    @ViewBuilder private var menu: some View {
-        Button("Copy Link") { app.copy(job.request.url.absoluteString) }
-        Button("Copy Command") { app.copyCommand(for: job) }
-        Button("Show Log") { app.showLog(job) }
-        Divider()
-        if job.canRetry { Button(job.retryTitle) { app.retry(job) } }
-        Button("Open Folder") { NSWorkspace.shared.open(URL(filePath: job.request.destinationFolder)) }
-        Divider()
-        Button(job.state.isFinished ? "Remove from List" : "Cancel and Remove", role: .destructive) { app.remove([job]) }
     }
 }
 
@@ -241,5 +305,23 @@ struct JobLogView: View {
         }
         .frame(width: 720, height: 460)
         .task { text = await app.log(for: job) }
+    }
+}
+
+/// What the Download menu needs to know about the selected downloads. It changes rarely, so
+/// menus aren't rebuilt with every progress update.
+struct SelectedDownloads: Equatable {
+    var ids: Set<DownloadJob.ID>
+    var canPause: Bool
+    var canResume: Bool
+    var canRetry: Bool
+    var isActive: Bool
+
+    init(_ jobs: [DownloadJob]) {
+        ids = Set(jobs.map(\.id))
+        canPause = jobs.contains(where: \.canPause)
+        canResume = jobs.contains { $0.state == .paused }
+        canRetry = jobs.contains(where: \.canRetry)
+        isActive = jobs.contains { !$0.state.isFinished }
     }
 }

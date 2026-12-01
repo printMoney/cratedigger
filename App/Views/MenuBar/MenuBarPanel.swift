@@ -82,7 +82,7 @@ private struct ClipboardCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: answer.isProblem ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(answer.isProblem ? AnyShapeStyle(.orange) : AnyShapeStyle(.green))
+                        .foregroundStyle(answer.isProblem ? AnyShapeStyle(.caution) : AnyShapeStyle(.good))
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -101,6 +101,7 @@ private struct ClipboardCard: View {
                     }
                     .fixedSize()
                     .disabled(!app.readyToDownload)
+                    .accessibilityLabel("Download the link in the clipboard as \(settings.quickFormat.shortName)")
                     Spacer()
                 }
             } else {
@@ -176,7 +177,7 @@ private struct MiniJobRow: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(job.title).font(.callout.weight(.medium)).lineLimit(1)
-                ProgressView(value: job.overallFraction ?? 0).progressViewStyle(.linear).controlSize(.mini)
+                ProgressView(value: job.overallFraction ?? 0).progressViewStyle(.linear).controlSize(.mini).accessibilityHidden(true)
                 Text(job.statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
             }
             if job.state == .paused {

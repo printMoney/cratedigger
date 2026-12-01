@@ -32,13 +32,6 @@ enum Format {
 extension DownloadJob {
     var isMusic: Bool { request.format.mode == .music }
 
-    /// Stays on the list until it is dealt with or dismissed, not just today.
-    var needsAttention: Bool {
-        state == .failed || state == .cancelled
-            || (state == .done && (!failures.isEmpty || finished.contains { $0.playable == false }))
-    }
-
-    var canRetry: Bool { state == .failed || state == .cancelled || (state == .done && !failures.isEmpty) }
     var retryTitle: String { state == .done ? "Retry Failed Items" : "Retry" }
 
     /// One line under the title: what is happening right now (SPEC §14 queue rows).
@@ -68,6 +61,7 @@ extension DownloadJob {
             if let total = targetCount, total > 1, let number = currentNumber { return "\(number) of \(total) · \(step)" }
             return step
         case .paused:
+            if let total = targetCount, total > 1 { return "Paused · \(settledCount.formatted()) of \(total.formatted())" }
             return "Paused"
         case .done:
             if finished.count == 1, (targetCount ?? 1) <= 1, failures.isEmpty {
