@@ -12,7 +12,8 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Screenshots: `scripts/screenshots.sh [names…]` → `docs/screenshots/` (real network, test home `build/home-shots` with tools copied from the smoke home; captures only our windows via `build/bin/winid` + `screencapture -l`). Review every image after a UI change.
 - String Catalogs (after changing visible texts): `scripts/strings.sh` (clean Debug build, then syncs app and kit catalogs). Check layouts with `-NSDoubleLocalizedStrings YES`.
 - App icon: `App/Resources/AppIcon.icon` (Icon Composer). Preview: `"/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" App/Resources/AppIcon.icon --export-image --output-file x.png --platform macOS --rendition Default --width 512 --height 512 --scale 1`
-- Release zip: `scripts/release.sh` (tests, own build folder `build/Release.noindex`, verifies and starts the unpacked app) → `build/Cratedigger.zip`
+- Release zip: `scripts/release.sh` (tests, own build folder `build/Release.noindex`, verifies and starts the unpacked app) → `build/Cratedigger.zip`, and prints the two lines for Homebrew
+- Homebrew: `printmoney/tap/cratedigger` is `Casks/cratedigger.rb` in the user's public tap `printMoney/homebrew-tap` (shared with other apps). After publishing a release, put the printed `version` and `sha256` of exactly that zip there (own push, ask first).
 
 ## Project file (Xcode 27.2 JSON format)
 - `Cratedigger.xcodeproj/project.xcproj`, edited with `xcrun xcodeproj …` (`init`, `setting set`, `target`, `group`, `pkg`). After a hand edit run `xcrun xcprojformatter --update Cratedigger.xcodeproj`.
@@ -58,4 +59,5 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - `NSApp.applicationIconImage` can be a placeholder: draw `NSImage(named: "AppIcon")`.
 - SwiftUI's `MenuBarExtra` status item can't be clicked from code (macOS 27): `--demo-panel` shows the same view in a window.
 - Test homes register no global hotkey and post no notifications.
+- Testing the cask: a Homebrew of its own in the scratchpad (clone of `Homebrew/brew`; own `HOME`, `XDG_CONFIG_HOME`, `HOMEBREW_CACHE`, `HOMEBREW_TEMP`), `install --cask --appdir=…`, and another `uninstall quit:` id in the test copy of the tap: the real one quits the user's open app. Never run `--zap`.
 - Swift Testing: no `#require` inside another `#require` (macro recursion error); the test count is per test function, not per parameterized case.

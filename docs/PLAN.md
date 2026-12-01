@@ -241,6 +241,9 @@ Tests: `ReviewFilesTests.swift`; 1, 4 and 8 also proven with the real yt-dlp and
   - Personal data (all tracked files and all commits): authors are only the no-reply address; no tokens, home paths, IP addresses or large/unwanted files (binaries are only the screenshots). Two hits (a first name in a test, a channel's public contact address in a fixture), removed from the old commits before the first push; final state identical, backup of the old history in `build/history-backup-before-cleanup.bundle`. Also checked: text in all 42 pictures ever committed, IP addresses, tokens, computer names.
   - Release v1.0.0: `Cratedigger.zip` (3.0 MB, SHA-256 `b290eca1…`), the public download is identical to the verified zip.
 
+- [x] Homebrew (asked for by the user, 2026-12-01): cask `printmoney/tap/cratedigger` in the user's public tap `printMoney/homebrew-tap`; README, release script. The official cask list takes only notarised apps.
+  - Evidence: a Homebrew of its own in the scratchpad (own prefix, home and trust list; app folder there): `brew style` and `brew audit --cask --strict --online` exit 0; `install --cask printmoney/tap/cratedigger` (public zip, checksum ok, trusts only this cask, signature ok, caveat shown), `livecheck` 1.0.0, `upgrade` 0.9.0 → 1.0.0, `uninstall`: all exit 0. After the push (tap commit `54f1944`): the public command in a Homebrew without the tap, straight from GitHub: exit 0, signature ok. Not run: `--zap`, and an install into /Applications on this Mac.
+
 ### M8+ Should items (in order)
 - [ ] 1. Subscriptions with scheduled sync (§8)
 - [ ] 2. Split full-album uploads by chapters (verify tags)

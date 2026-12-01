@@ -76,5 +76,10 @@ kill -0 "$APP_PID" 2>/dev/null || { cat "$CHECK/app.log" >&2; fail "the unpacked
 say "the unpacked app runs, window: $WINDOW"
 
 echo "size:    $(stat -f %z "$ZIP") bytes ($(du -h "$ZIP" | cut -f1 | tr -d ' '))"
-echo "SHA-256: $(shasum -a 256 "$ZIP" | cut -d' ' -f1)"
+SHA="$(shasum -a 256 "$ZIP" | cut -d' ' -f1)"
+echo "SHA-256: $SHA"
+# For exactly this zip: another build has another checksum.
+echo "Homebrew, Casks/cratedigger.rb in printMoney/homebrew-tap (after publishing this zip):"
+echo "  version \"$VERSION\""
+echo "  sha256 \"$SHA\""
 echo "RELEASE OK ($VERSION) → $ZIP"

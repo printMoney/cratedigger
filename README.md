@@ -39,13 +39,25 @@ Paste a link, see exactly what you will get, download it without losing quality.
 
 ## Install
 
-1. Download `Cratedigger.zip` from the [Releases page](https://github.com/printMoney/cratedigger/releases).
-2. Double-click the zip and drag **Cratedigger** into your **Applications** folder.
-3. Open it once. The app is **not notarised** by Apple (that needs a paid developer account), so macOS blocks it the first time. Click **Done** in that message.
-4. Open **System Settings ▸ Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the line about Cratedigger.
-5. Confirm with your password or Touch ID. From then on it opens like any other app.
+**With [Homebrew](https://brew.sh):**
 
-Only do this for a copy you downloaded from the Releases page above, or built yourself.
+```bash
+brew install --cask printmoney/tap/cratedigger
+```
+
+Later, `brew upgrade --cask cratedigger` updates it and `brew uninstall --cask cratedigger` removes it. Add `--zap` when uninstalling to also move its settings, history and helper tools to the Trash; your music and videos stay.
+
+**Without Homebrew:** download `Cratedigger.zip` from the [Releases page](https://github.com/printMoney/cratedigger/releases), double-click it and drag **Cratedigger** into your **Applications** folder.
+
+### Let macOS open it
+
+The app is **not notarised** by Apple (that needs a paid developer account), so macOS blocks it the first time, however you installed it:
+
+1. Open **Cratedigger** and click **Done** in the message.
+2. Open **System Settings ▸ Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the line about Cratedigger.
+3. Confirm with your password or Touch ID. From then on it opens like any other app. macOS may ask again after an update.
+
+Only do this for a copy you installed in one of these two ways, or built yourself.
 
 ## First launch
 
