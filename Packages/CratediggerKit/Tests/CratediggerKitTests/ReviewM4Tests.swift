@@ -50,7 +50,7 @@ struct ReviewM4FileTests {
         let paths = try freshPaths()
         var request = JobRequest(url: try #require(URL(string: "https://www.youtube.com/watch?v=abcdefghijk")), kind: .single, site: .youtube,
                                  format: .m4a, destinationFolder: folder.path)
-        request.replaces = old.path
+        request.replace(old.path, with: "abcdefghijk")
         let first = DownloadEngine(settings: settings(failing, paths))
         let failed = try #require(await first.waitForCompletion(of: await first.enqueue(request, title: "Song")))
         #expect(failed.state == .failed)
@@ -147,7 +147,7 @@ struct ReviewM4FileTests {
         #expect(same(["/m/A - Song.m4a"], jobs: [other], request) == nil)
         #expect(same(["/m/A - Song.m4a"], request) == nil)
         // The same video: ask; with another preset: kept.
-        #expect(same(["/m/A - Song.m4a"], from: ["/m/A - Song.m4a": [url.absoluteString]], request) == "/m/A - Song.m4a")
+        #expect(same(["/m/A - Song.m4a"], from: ["/m/A - Song.m4a": [url.absoluteString]], request) == nil) // not in the Library
         let mine = try job(finished: [item("/m/A - Song.m4a", id: "newvideo000")])
         #expect(same(["/m/A - Song.m4a"], jobs: [mine], request) == "/m/A - Song.m4a")
         var lossless = request

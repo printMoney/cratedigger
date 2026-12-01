@@ -217,6 +217,16 @@ Tests in `ReviewM5Tests.swift`; smoke scenario 7 and two checks in scenario 4 ar
   - Also: the window remembers its frame, Library marks missing files, About credits, Help ▸ Supported Sites.
   - 300 tests, Release build 0/0, smoke 37/37.
 
+#### Small review after M6 (2026-12-01, frozen fa2799f): naming, moving, replacing and saving files only; 8 findings, all fixed
+Tests: `ReviewFilesTests.swift`; 1, 4 and 8 also proven with the real yt-dlp and ffmpeg offline, before and after (the reviewer's own tests).
+- [x] 1 A conversion interrupted by pause, quit or a full disk was delivered as a finished, cut-off song (and could replace the old file) → half results are deleted before every run
+- [x] 2 "Download it again" could offer, and replace, another song's file → the newest Library entry for the path decides, "Where from" must agree, unknown files are never offered
+- [x] 3 `replaces` was only a path → replaced only if it still is the very file that was asked about, by its own item, once; the old file goes to the Trash
+- [x] 4 `-o` in the extra arguments switched the protection off → the working name comes last, made from the user's template
+- [x] 5 An unreadable `jobs.json` counted as a first launch and was overwritten → set aside (or left alone), the backup comes back
+- [x] 6, 7 Half copies on external disks could be listed as finished, or stayed after Cancel/Remove → removed whenever a run ends or a job goes; leftovers are matched by their whole ID
+- [x] 8 Two items with one title and long, similar IDs shared a working name → the end of the ID is used
+
 ### M7 Docs & release — proof: repo + release (after the user's OK)
 - [ ] README (features, screenshots, install, "Open Anyway", build from source, credits, legal note)
 - [ ] CHANGELOG, LICENSE (MIT)

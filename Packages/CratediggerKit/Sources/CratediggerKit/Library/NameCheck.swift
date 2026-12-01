@@ -4,13 +4,34 @@ import Foundation
 public struct FileLookup: Sendable {
     public var exists: @Sendable (String) -> Bool
     public var whereFrom: @Sendable (String) -> [String]
+    public var stamp: @Sendable (String) -> FileStamp?
 
-    public init(exists: @escaping @Sendable (String) -> Bool, whereFrom: @escaping @Sendable (String) -> [String]) {
+    public init(exists: @escaping @Sendable (String) -> Bool, whereFrom: @escaping @Sendable (String) -> [String],
+                stamp: @escaping @Sendable (String) -> FileStamp? = { _ in nil }) {
         self.exists = exists
         self.whereFrom = whereFrom
+        self.stamp = stamp
     }
 
-    public static let disk = FileLookup(exists: { FileManager.default.fileExists(atPath: $0) }, whereFrom: { WhereFroms.get(from: $0) ?? [] })
+    public static let disk = FileLookup(exists: { FileManager.default.fileExists(atPath: $0) }, whereFrom: { WhereFroms.get(from: $0) ?? [] },
+                                        stamp: FileStamp.init(path:))
+}
+
+/// A file as it was when replacing it was confirmed. Whatever else is there by the time the
+/// download ends is left alone.
+public struct FileStamp: Sendable, Hashable, Codable {
+    var fileNumber: UInt64
+    var size: Int64
+    var modified: Int
+
+    public init?(path: String) {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path), attributes[.type] as? FileAttributeType == .typeRegular,
+              let number = attributes[.systemFileNumber] as? NSNumber, let size = attributes[.size] as? NSNumber,
+              let date = attributes[.modificationDate] as? Date else { return nil }
+        fileNumber = number.uint64Value
+        self.size = size.int64Value
+        modified = Int(date.timeIntervalSince1970)
+    }
 }
 
 /// Is this very download (same page, same preset) already in the folder? Only used to ask
@@ -23,14 +44,15 @@ public enum NameCheck {
         for ext in request.format.finalExtensions(request.options) {
             let file = base + "." + ext
             guard files.exists(file) else { continue }
-            for job in jobs {
-                guard let item = job.finished.last(where: { $0.filepath == file }) else { continue }
-                let samePage = (itemID != nil && item.id == itemID) || (page != nil && item.page == page) || job.request.url == request.url
-                return samePage && job.request.format == request.format ? file : nil
-            }
-            // Not in the Library: only its "Where from" tells.
+            // Several downloads may have had this path: the newest one's file is there now.
+            func date(_ entry: (job: DownloadJob, item: FinishedItem)) -> Date { entry.item.finishedAt ?? entry.job.finishedAt ?? entry.job.createdAt }
+            let owners = jobs.flatMap { job in job.finished.filter { $0.filepath == file }.map { (job: job, item: $0) } }
+            guard let owner = owners.max(by: { date($0) <= date($1) }), owner.job.request.format == request.format else { return nil }
+            let samePage = (itemID != nil && owner.item.id == itemID) || (page != nil && owner.item.page == page) || owner.job.request.url == request.url
+            // Something else was put there since: its "Where from" says so.
             let from = files.whereFrom(file)
-            return from.contains(request.url.absoluteString) || (page.map(from.contains) ?? false) ? file : nil
+            let agrees = from.isEmpty || from.contains(request.url.absoluteString) || [page, owner.item.page].contains { $0.map(from.contains) ?? false }
+            return samePage && agrees ? file : nil
         }
         return nil
     }
@@ -52,7 +74,7 @@ public enum Redownload {
         request.onlyID = item.id
         request.fileName = file.deletingPathExtension().lastPathComponent
         if format == job.request.format, format.finalExtensions(options).contains(file.pathExtension.lowercased()), files.exists(item.filepath) {
-            request.replaces = item.filepath
+            request.replace(item.filepath, with: item.id, files: files)
         }
         // Its place in an album or archive, which its own page doesn't know.
         if format.mode == .music, job.request.format.mode == .music, job.request.kind.isCollection || job.request.explicitNumber != nil {

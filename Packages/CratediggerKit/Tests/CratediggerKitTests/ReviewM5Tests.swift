@@ -10,7 +10,7 @@ struct ReviewM5FileTests {
     static let parseOutput = #"""
     out=""; dest=""; all="$*"
     while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; -P) case "$2" in temp:*) ;; *) dest="$2";; esac; shift;; esac; shift; done
-    name() { printf '%s/%s' "$dest" "$(printf '%s' "$out" | sed -e 's/%(artist,uploader&{} - |)s%(title).150B/Song/' -e 's/%(playlist_index)02d - %(artist&{} - |)s%(title).150B/01 - Song/' -e "s/%(id).32B/$1/" -e 's/\.%(ext)s$//')"; }
+    name() { printf '%s/%s' "$dest" "$(printf '%s' "$out" | sed -e 's/%(artist,uploader&{} - |)s%(title).150B/Song/' -e 's/%(playlist_index)02d - %(artist&{} - |)s%(title).150B/01 - Song/' -e "s/%(id\.-32:)s/$1/" -e 's/\.%(ext)s$//')"; }
     item() { echo "YTDLP_ITEM {\"id\": \"$1\", \"title\": \"Song\", \"webpage_url\": \"https://www.youtube.com/watch?v=$1\"}"; echo 'YTDLP_PROGRESS {"status": "finished", "downloaded_bytes": 3, "total_bytes": 3}'; }
     done_() { echo "YTDLP_DONE {\"id\": \"$1\", \"title\": \"Song\", \"filepath\": \"$2\", \"ext\": \"m4a\", \"acodec\": \"mp4a.40.2\"}"; }
 
@@ -130,7 +130,7 @@ struct ReviewM5FileTests {
     @Test func workingNamesOnlyChangeTheTemplate() throws {
         let id = try #require(UUID(uuidString: "1A2B3C4D-0000-0000-0000-000000000000"))
         #expect(Placement.working(["-P", "/m", "-o", "%(title)s.%(ext)s", "-x", "--", "u"], job: id)
-            == ["-P", "/m", "-o", "%(title)s ~1A2B3C4D-%(id).32B.%(ext)s", "-x", "--", "u"])
+            == ["-P", "/m", "-o", "%(title)s.%(ext)s", "-x", "-o", "%(title)s ~1A2B3C4D-%(id.-32:)s.%(ext)s", "--", "u"])
         #expect(Placement.working(["-x", "--", "u"], job: id) == ["-x", "--", "u"])
         var request = try request(URL(filePath: "/m"))
         #expect(Placement.applies(to: request))

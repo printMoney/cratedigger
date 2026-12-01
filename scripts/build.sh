@@ -11,6 +11,11 @@ CONFIG="${1:-Release}"
 ACTIONS=(clean build)
 [[ "${INCREMENTAL:-0}" == "1" ]] && ACTIONS=(build)
 
+# The user runs the Release app from this folder: never replace it under their feet.
+if [[ "$CONFIG" == "Release" ]] && pgrep -f "$(app_path Release)/Contents/MacOS/Cratedigger" >/dev/null; then
+  fail "Cratedigger is running from this build: quit it first."
+fi
+
 mkdir -p "$RESULTS"
 RESULT="$RESULTS/build-$CONFIG.xcresult"
 LOG="$RESULTS/build-$CONFIG.log"

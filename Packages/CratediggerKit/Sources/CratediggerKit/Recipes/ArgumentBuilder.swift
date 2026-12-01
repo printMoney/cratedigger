@@ -59,8 +59,11 @@ public struct JobRequest: Sendable, Hashable, Codable {
     public var sourceIsLossless: Bool
     /// Literal file name (no extension) for one item: Download Again and name clashes.
     public var fileName: String?
-    /// "Download again": the new file takes this one's place once it is complete.
-    public var replaces: String?
+    /// "Download again": the new file takes this one's place once it is complete, if it is still
+    /// the file that was asked about (`replacesStamp`), and only this item does (`replacesID`).
+    public internal(set) var replaces: String?
+    var replacesStamp: FileStamp?
+    var replacesID: String?
     /// Only this item of the page (a page can hold several).
     public var onlyID: String?
     /// Items an earlier run of the same job finished (only for jobs without an archive).
@@ -104,8 +107,20 @@ public struct JobRequest: Sendable, Hashable, Codable {
         var request = self
         let own = URL(filePath: destinationFolder).lastPathComponent
         request.destinationFolder = (kind.isCollection ? folder.appending(path: own, directoryHint: .isDirectory) : folder).path
-        request.replaces = nil
+        request.keepOldFile()
         return request
+    }
+
+    public mutating func replace(_ file: String, with itemID: String?, files: FileLookup = .disk) {
+        replaces = file
+        replacesStamp = files.stamp(file)
+        replacesID = itemID
+    }
+
+    mutating func keepOldFile() {
+        replaces = nil
+        replacesStamp = nil
+        replacesID = nil
     }
 
     public var archiveFile: String {

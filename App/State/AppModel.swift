@@ -102,6 +102,7 @@ final class AppModel: SmartFieldHost {
     private var saveScheduled = false
     /// The saved list has been read: only now may it be written again.
     private(set) var listLoaded = false
+    private var mayWriteList = true
     /// Saved jobs this version can't read: written back unchanged.
     private var unreadableJobs: [Data] = []
 
@@ -117,9 +118,11 @@ final class AppModel: SmartFieldHost {
     }
 
     static func engineSettings(_ tools: ToolPaths, _ paths: AppPaths, _ settings: AppSettings) -> EngineSettings {
-        EngineSettings(tools: tools, paths: paths,
-                       coverHookExecutable: Bundle.main.executablePath ?? "/Applications/Cratedigger.app/Contents/MacOS/Cratedigger",
-                       parallelJobs: settings.parallelJobs, network: settings.network, keepPartialFiles: settings.keepPartialFiles)
+        var engine = EngineSettings(tools: tools, paths: paths,
+                                    coverHookExecutable: Bundle.main.executablePath ?? "/Applications/Cratedigger.app/Contents/MacOS/Cratedigger",
+                                    parallelJobs: settings.parallelJobs, network: settings.network, keepPartialFiles: settings.keepPartialFiles)
+        engine.trashesReplacedFiles = (ProcessInfo.processInfo.environment["CRATEDIGGER_HOME"] ?? "").isEmpty
+        return engine
     }
 
     var buildContext: BuildContext {
@@ -148,12 +151,16 @@ final class AppModel: SmartFieldHost {
             let known = Set(jobs.map(\.id))
             jobs = loaded.jobs.filter { !known.contains($0.id) } + jobs
             listLoaded = true
+            mayWriteList = !loaded.isLocked
             await engine.restore(loaded.jobs)
             jobs = await engine.allJobs()
             library = LibraryEntry.all(in: jobs)
             updateSummary()
             offerToResume()
-            if let damaged = loaded.damagedFile {
+            if loaded.isLocked {
+                say(localized("The list of downloads can't be read"),
+                    localized("Cratedigger leaves it alone and won't save changes to the list this time. Check who may read and write “\(store.file.path)”."))
+            } else if let damaged = loaded.damagedFile {
                 say(localized("The list of downloads was damaged"),
                     loaded.jobs.isEmpty
                         ? localized("Cratedigger starts with an empty list. Your files are still there. The damaged list was kept as “\(damaged.lastPathComponent)”.")
@@ -244,7 +251,7 @@ final class AppModel: SmartFieldHost {
     /// From here on nothing else writes the list.
     func stopForQuit() -> @Sendable () async -> Void {
         isQuitting = true
-        let (engine, file, unreadable, mayWrite) = (engine, store.file, unreadableJobs, listLoaded)
+        let (engine, file, unreadable, mayWrite) = (engine, store.file, unreadableJobs, listLoaded && mayWriteList)
         return {
             await engine.stopForQuit()
             if mayWrite { try? JobStore.write(await engine.allJobs(), keeping: unreadable, to: file) }
@@ -412,7 +419,7 @@ final class AppModel: SmartFieldHost {
             let item = again[0]
             var message = localized("Download it again?")
             if let old = item.planned.request.replaces {
-                message += " " + localized("The new file replaces “\(URL(filePath: old).lastPathComponent)” once it is complete.")
+                message += " " + localized("The new file replaces “\(URL(filePath: old).lastPathComponent)” once it is complete; the old one goes to the Trash.")
             } else if item.planned.request.kind.isCollection {
                 message += " " + localized("Only what isn't in its folder's archive yet is downloaded.")
             }
@@ -436,7 +443,7 @@ final class AppModel: SmartFieldHost {
               let file = NameCheck.sameDownload(plan.request, predicted: predicted, itemID: item.id, page: item.webpageURL?.absoluteString, jobs: jobs)
         else { return (plan, nil) }
         var plan = plan
-        plan.request.replaces = file
+        plan.request.replace(file, with: item.id)
         return (plan, file)
     }
 
@@ -480,7 +487,7 @@ final class AppModel: SmartFieldHost {
             }
             if let old = request.replaces {
                 let answer = await ask(localized("Replace “\(URL(filePath: old).lastPathComponent)”?"),
-                                       localized("The current file stays until the new one is complete. Changes you made to its tags are lost."),
+                                       localized("The current file stays until the new one is complete, then it goes to the Trash. The new one doesn't have changes you made to its tags."),
                                        [.init(title: localized("Download and Replace"))])
                 guard answer != nil else { return }
             }
@@ -738,13 +745,13 @@ final class AppModel: SmartFieldHost {
         Task {
             try? await Task.sleep(for: .seconds(2))
             saveScheduled = false
-            guard listLoaded, !isQuitting else { return }
+            guard listLoaded, mayWriteList, !isQuitting else { return }
             try? await store.save(jobs, keeping: unreadableJobs)
         }
     }
 
     func saveNow() {
-        guard listLoaded, !isQuitting else { return }
+        guard listLoaded, mayWriteList, !isQuitting else { return }
         try? JobStore.write(jobs, keeping: unreadableJobs, to: store.file)
     }
 }

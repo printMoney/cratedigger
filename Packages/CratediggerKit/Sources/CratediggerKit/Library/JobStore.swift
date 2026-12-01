@@ -24,20 +24,38 @@ public actor JobStore {
         public var unreadable: [Data] = []
         /// Where the damaged file went, if it was damaged.
         public var damagedFile: URL?
+        /// The file is there, can't be read and can't be set aside: don't write over it.
+        public var isLocked = false
     }
 
     public func load() -> Loaded {
-        guard let data = try? Data(contentsOf: file) else { return Loaded() }
+        let data: Data
+        do {
+            data = try Data(contentsOf: file)
+        } catch CocoaError.fileReadNoSuchFile {
+            // The first launch, or the list was lost: then the last good one comes back.
+            return (try? Data(contentsOf: backup)).flatMap(Self.parse) ?? Loaded()
+        } catch {
+            return setAside()
+        }
         if let loaded = Self.parse(data) {
             if !loaded.jobs.isEmpty || !loaded.unreadable.isEmpty { try? data.write(to: backup, options: .atomic) }
             return loaded
         }
-        // Cut off or not JSON at all: set it aside and go back to the last good list.
+        return setAside()
+    }
+
+    /// Unreadable, cut off or not JSON at all: kept under another name, and back to the last good list.
+    private func setAside() -> Loaded {
         let stamp = Date().formatted(.iso8601.dateSeparator(.omitted).timeSeparator(.omitted))
         let damaged = file.deletingLastPathComponent().appending(path: "jobs damaged \(stamp).json")
-        try? FileManager.default.copyItem(at: file, to: damaged)
+        let manager = FileManager.default
         var loaded = (try? Data(contentsOf: backup)).flatMap(Self.parse) ?? Loaded()
         loaded.damagedFile = damaged
+        if (try? manager.copyItem(at: file, to: damaged)) == nil, (try? manager.moveItem(at: file, to: damaged)) == nil {
+            loaded.damagedFile = file
+            loaded.isLocked = true
+        }
         return loaded
     }
 

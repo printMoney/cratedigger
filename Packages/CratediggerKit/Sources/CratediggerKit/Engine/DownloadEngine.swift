@@ -150,6 +150,8 @@ public struct EngineSettings: Sendable, Equatable {
     /// Settings ▸ Advanced: Cancel keeps the job's partial files, so Retry continues them.
     public var keepPartialFiles: Bool
     public var hardwareAV1: Bool
+    /// Replaced files go to the Trash (not in test homes: it is the user's).
+    public var trashesReplacedFiles = false
 
     public init(tools: ToolPaths, paths: AppPaths, coverHookExecutable: String, parallelJobs: Int = 3,
                 network: NetworkOptions = NetworkOptions(), keepPartialFiles: Bool = false,
@@ -384,6 +386,7 @@ public actor DownloadEngine {
     /// Tries again in another folder, without downloading again what this job already has.
     public func retry(_ id: UUID, in folder: URL) {
         guard var job = jobs[id], running[id] == nil else { return }
+        removeTornCopies(of: job)
         let old = job.request
         job.request = old.moved(to: folder)
         if job.request.usesArchive, job.request.archiveFile != old.archiveFile {
@@ -417,6 +420,7 @@ public actor DownloadEngine {
         } else if !job.state.isFinished {
             job.state = .cancelled
             job.finishedAt = now()
+            removeTornCopies(of: job)
             if !settings.keepPartialFiles { removeTempFolder(id) }
             store(job, force: true)
         }
@@ -437,6 +441,7 @@ public actor DownloadEngine {
 
     private func takeOffList(_ id: UUID) {
         guard var job = jobs[id] else { return }
+        removeTornCopies(of: job)
         guard !job.finished.isEmpty else { return drop(id) }
         removeTempFolder(id)
         try? FileManager.default.removeItem(at: logFile(for: job))
@@ -559,7 +564,8 @@ public actor DownloadEngine {
         }
         try? FileManager.default.createDirectory(atPath: job.request.destinationFolder, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        Placement.removeTornCopies(in: job.request.destinationFolder, partial: temp, marker: Placement.marker(for: id))
+        removeTornCopies(of: job)
+        Placement.removeUnfinishedConversions(in: temp, outputs: ArgumentBuilder.effectiveFormat(for: job.request).finalExtensions(job.request.options))
         if let expected = job.expectedEntryIDs, job.request.usesArchive {
             // What the archive had before this job: its own downloads don't count.
             let own = Set(job.finished.map(\.id))
@@ -690,6 +696,7 @@ public actor DownloadEngine {
             job.failures.removeAll { $0.itemID != nil && $0.itemID == done.id }
             var filepath = done.filepath ?? ""
             if !filepath.isEmpty { filepath = place(filepath, itemID: done.id, page: itemSource[id], of: job) }
+            if filepath == job.request.replaces { job.request.keepOldFile() } // done, once
             logs[id, default: JobLog()].append("[done] \(filepath.isEmpty ? "?" : filepath)")
             job.fraction = nil
             job.activity = nil
@@ -763,9 +770,13 @@ public actor DownloadEngine {
 
     /// The finished file's final place (see `Placement`).
     private func place(_ file: String, itemID: String?, page: String?, of job: DownloadJob) -> String {
-        // A page with several items: only the one that was asked for may replace the old file.
-        let replacing = job.request.onlyID == nil || job.request.onlyID == itemID ? job.request.replaces : nil
-        return Placement.place(file, marker: Placement.marker(for: job.id), named: job.request.fileName, replacing: replacing) { taken in
+        // Only the item that was asked for may replace the old file, and only that very file.
+        let mayReplace = job.request.replacesID == nil || job.request.replacesID == itemID
+        let replacing = job.request.replaces.flatMap { old in
+            mayReplace && job.request.replacesStamp != nil && FileStamp(path: old) == job.request.replacesStamp ? old : nil
+        }
+        return Placement.place(file, marker: Placement.marker(for: job.id), named: job.request.fileName, replacing: replacing,
+                               trashing: settings.trashesReplacedFiles) { taken in
             var endings: [String] = []
             // The same item as another preset: say which one this is.
             let owner = self.jobs.values.first { $0.finished.contains { $0.filepath == taken } }
@@ -820,6 +831,7 @@ public actor DownloadEngine {
         let reachedEnd = sawListEnd.remove(id) != nil
         let stoppedByOneReason = (failuresInARow.removeValue(forKey: id) ?? 0) >= 2
         let crash = crashes.removeValue(forKey: id).flatMap { ErrorInterpreter.diagnose(line: $0) }
+        if let job = jobs[id] { removeTornCopies(of: job) }
         if removeRequested.remove(id) != nil || jobs[id] == nil {
             pauseRequested.remove(id)
             cancelRequested.remove(id)
@@ -949,6 +961,11 @@ public actor DownloadEngine {
             return saved
         }
         return settings.paths.partialFolder(forJob: job.id)
+    }
+
+    /// Half a copy to another disk must not stay in the user's folder, whatever becomes of the job.
+    private func removeTornCopies(of job: DownloadJob) {
+        Placement.removeTornCopies(in: job.request.destinationFolder, partial: partialFolder(of: job), marker: Placement.marker(for: job.id))
     }
 
     private func removeTempFolder(_ id: UUID) {

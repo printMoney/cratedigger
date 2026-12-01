@@ -4,19 +4,44 @@ import Foundation
 /// ("Song ~1A2B3C4D-dQw4w9WgXcQ.m4a"), so it can't take a file that was there before for its
 /// own, and neither convert, re-tag nor delete it (M5 review: it did all three).
 public enum Placement {
-    /// The item, because two of one job can share a title (at most 32 bytes: names are limited).
-    static let itemPart = "-%(id).32B"
+    /// The item, because two of one job can share a title: the end of its ID, which differs even
+    /// where IDs are long and begin alike (archive.org, Mixcloud).
+    static let itemPart = "-%(id.-32:)s"
     private static let media: Set<String> = ["m4a", "mp3", "opus", "ogg", "oga", "flac", "wav", "webm", "aac", "mka", "mp4", "mkv", "mov"]
 
     public static func marker(for id: UUID) -> String { " ~\(id.uuidString.prefix(8))" }
 
-    /// The job's arguments with the working name in their `-o` template.
+    /// The job's arguments with a working name. yt-dlp uses the last `-o`, so ours comes last,
+    /// made from the user's own one if the extra arguments have one.
     public static func working(_ arguments: [String], job id: UUID) -> [String] {
-        guard let option = arguments.firstIndex(of: "-o"), option + 1 < arguments.count,
-              arguments[option + 1].hasSuffix(FilenameTemplates.extensionPart) else { return arguments }
+        guard let end = arguments.lastIndex(of: "--"), let template = template(in: arguments[..<end]) else { return arguments }
         var result = arguments
-        result[option + 1] = result[option + 1].dropLast(FilenameTemplates.extensionPart.count) + marker(for: id) + itemPart + FilenameTemplates.extensionPart
+        result.insert(contentsOf: ["-o", template.dropLast(FilenameTemplates.extensionPart.count) + marker(for: id) + itemPart + FilenameTemplates.extensionPart], at: end)
         return result
+    }
+
+    /// The last file name template that a marker fits into ("-o X", "-oX", "--output X", "--output=X").
+    private static func template(in arguments: ArraySlice<String>) -> String? {
+        var found: String?
+        var previous = ""
+        for argument in arguments {
+            defer { previous = argument }
+            var value: Substring
+            if previous == "-o" || previous == "--output" {
+                value = argument[...]
+            } else if argument.hasPrefix("--output=") {
+                value = argument.dropFirst("--output=".count)
+            } else if argument.hasPrefix("-o"), argument.count > 2 {
+                value = argument.dropFirst(2)
+            } else {
+                continue
+            }
+            if value.hasPrefix("default:") { value = value.dropFirst("default:".count) }
+            // "chapter:…", "thumbnail:…": names of other files.
+            if value.prefixMatch(of: /(?:chapter|subtitle|thumbnail|description|annotation|infojson|link|pl_\w+):/) != nil { continue }
+            if value.hasSuffix(FilenameTemplates.extensionPart) { found = String(value) }
+        }
+        return found
     }
 
     /// Commands the user runs after a download (`--exec`) must see the real name: those jobs
@@ -29,9 +54,10 @@ public enum Placement {
 
     /// Moves a finished file (with its cover and subtitle files) to its final name: `name`, or
     /// what yt-dlp made of the template. A file that is already there is never touched, except
-    /// `old`: that one is replaced on purpose. Returns the final path; a file without the marker
-    /// stays where it is.
-    static func place(_ file: String, marker: String, named name: String? = nil, replacing old: String? = nil, alternatives: (String) -> [String]) -> String {
+    /// `old`: that one is replaced on purpose, and goes to the Trash where there is one
+    /// (`trashing`: tests leave the user's Trash alone). Returns the final path; a file without
+    /// the marker stays where it is.
+    static func place(_ file: String, marker: String, named name: String? = nil, replacing old: String? = nil, trashing: Bool = false, alternatives: (String) -> [String]) -> String {
         let manager = FileManager.default
         let url = URL(filePath: file)
         let folder = url.deletingLastPathComponent()
@@ -45,7 +71,7 @@ public enum Placement {
         let main = suffix(url.lastPathComponent)
 
         if let old, (old as NSString).pathExtension.lowercased() == url.pathExtension.lowercased(), manager.fileExists(atPath: old),
-           (try? manager.replaceItemAt(URL(filePath: old), withItemAt: url, options: .usingNewMetadataOnly)) != nil {
+           replace(URL(filePath: old), with: url, trashing: trashing) {
             let target = URL(filePath: old)
             for name in ours where suffix(name) != main {
                 move(folder.appending(path: name), to: target.deletingPathExtension().lastPathComponent, suffix(name), in: target.deletingLastPathComponent())
@@ -65,6 +91,17 @@ public enum Placement {
         return file
     }
 
+    private static func replace(_ old: URL, with new: URL, trashing: Bool) -> Bool {
+        let manager = FileManager.default
+        var inTrash: NSURL?
+        if trashing, (try? manager.trashItem(at: old, resultingItemURL: &inTrash)) != nil {
+            if (try? manager.moveItem(at: new, to: old)) != nil { return true }
+            if let inTrash { try? manager.moveItem(at: inTrash as URL, to: old) } // as it was
+            return false
+        }
+        return (try? manager.replaceItemAt(old, withItemAt: new, options: .usingNewMetadataOnly)) != nil
+    }
+
     private static func move(_ file: URL, to name: String, _ suffix: String, in folder: URL) {
         for candidate in [name] + (2...99).map({ "\(name) (\($0))" }) {
             let target = folder.appending(path: candidate + suffix)
@@ -76,7 +113,8 @@ public enum Placement {
     /// Only those the archive knows (`ids`) are complete.
     static func leftovers(in folder: String, marker: String, ids: Set<String>, nested: Bool) -> [(path: String, id: String)] {
         let manager = FileManager.default
-        let known = Dictionary(ids.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
+        // Two IDs that look alike in a file name say nothing about it.
+        let known = Dictionary(grouping: ids, by: key).compactMapValues { $0.count == 1 ? $0[0] : nil }
         var folders = [folder]
         if nested { folders += ((try? manager.contentsOfDirectory(atPath: folder)) ?? []).map { folder + "/" + $0 } }
         return folders.flatMap { folder in
@@ -89,8 +127,27 @@ public enum Placement {
         }
     }
 
-    /// yt-dlp replaces some characters of an ID in file names, and cuts long ones.
-    private static func key(_ id: String) -> String { String(id.filter { $0.isLetter || $0.isNumber }.prefix(20)) }
+    /// yt-dlp replaces some characters of an ID in file names, and the working name has its end.
+    private static func key(_ id: String) -> String { String(id.suffix(32).filter { $0.isLetter || $0.isNumber }) }
+
+    /// A conversion that was stopped leaves half a result next to its source, and yt-dlp would
+    /// take that for the finished file (small review: a paused MP3 was delivered cut off). It
+    /// deletes the source only after a conversion that worked. `outputs`: what this preset
+    /// converts to, for disks that don't know when a file was made.
+    static func removeUnfinishedConversions(in partial: URL, outputs: [String]) {
+        let manager = FileManager.default
+        let files = ((try? manager.subpathsOfDirectory(atPath: partial.path)) ?? []).filter { media.union(["avi", "flv", "3gp", "wma", "ts", "m4v", "aiff"]).contains(($0 as NSString).pathExtension.lowercased()) }
+        for (_, group) in Dictionary(grouping: files, by: { ($0 as NSString).deletingPathExtension }) where group.count > 1 {
+            func made(_ name: String) -> Date? { (try? manager.attributesOfItem(atPath: partial.appending(path: name).path))?[.creationDate] as? Date }
+            let dates = group.map(made)
+            let unfinished: [String] = if let oldest = dates.compactMap({ $0 }).min(), !dates.contains(nil), dates.count(where: { $0 == oldest }) == 1 {
+                zip(group, dates).filter { $0.1 != oldest }.map(\.0)
+            } else {
+                group.filter { outputs.contains(($0 as NSString).pathExtension.lowercased()) }
+            }
+            for name in unfinished where unfinished.count < group.count { try? manager.removeItem(at: partial.appending(path: name)) }
+        }
+    }
 
     /// A copy to another disk that was cut off (its original is still among the partial
     /// files): yt-dlp would take it for complete.

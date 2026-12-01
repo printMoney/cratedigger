@@ -308,6 +308,9 @@
     "Cratedigger isn't ready yet" : {
 
     },
+    "Cratedigger leaves it alone and won't save changes to the list this time. Check who may read and write “%@”." : {
+
+    },
     "Cratedigger needs four free helper tools to download and convert. They go into the app's own folder; nothing else on your Mac changes." : {
 
     },
@@ -979,7 +982,7 @@
     "Temporary files" : {
 
     },
-    "The current file stays until the new one is complete. Changes you made to its tags are lost." : {
+    "The current file stays until the new one is complete, then it goes to the Trash. The new one doesn't have changes you made to its tags." : {
 
     },
     "The download servers couldn't be reached." : {
@@ -1012,10 +1015,13 @@
     "The link this file came from isn't known any more." : {
 
     },
+    "The list of downloads can't be read" : {
+
+    },
     "The list of downloads was damaged" : {
 
     },
-    "The new file replaces “%@” once it is complete." : {
+    "The new file replaces “%@” once it is complete; the old one goes to the Trash." : {
 
     },
     "The original stream is kept: no quality is lost." : {
