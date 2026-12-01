@@ -129,13 +129,13 @@ struct LibraryView: View {
     private func isMissing(_ row: LibraryEntry) -> Bool { app.missingFiles.contains(row.file.path) }
 
     private var trashTitle: String {
-        trashRequest.count == 1 ? "Move “\(trashRequest[0].title)” to the Trash?" : "Move \(trashRequest.count) files to the Trash?"
+        trashRequest.count == 1 ? localized("Move “\(trashRequest[0].title)” to the Trash?") : localized("Move \(trashRequest.count) files to the Trash?")
     }
 
     private func quickLook(_ picked: [LibraryEntry]) {
         let files = picked.map(\.file).filter { FileManager.default.fileExists(atPath: $0.path) }
         guard let first = files.first else {
-            app.say("File not found", "It was moved, renamed or deleted since the download.")
+            app.say(localized("File not found"), localized("It was moved, renamed or deleted since the download."))
             return
         }
         previewFiles = files

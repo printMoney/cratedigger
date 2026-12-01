@@ -128,8 +128,8 @@ public enum ProbeError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .failed(diagnosis): diagnosis.map { "\($0.title): \($0.message)" } ?? "yt-dlp couldn't read this link."
-        case .unreadableOutput: "yt-dlp's answer couldn't be read."
+        case let .failed(diagnosis): diagnosis.map { "\($0.title): \($0.message)" } ?? localized("yt-dlp couldn't read this link.")
+        case .unreadableOutput: localized("yt-dlp's answer couldn't be read.")
         }
     }
 }
@@ -148,7 +148,7 @@ public enum ProbeParser {
     }
 
     static func item(_ json: [String: Any]) -> ProbeItem {
-        var item = ProbeItem(id: string(json, "id") ?? "", title: string(json, "title") ?? string(json, "fulltitle") ?? "Untitled")
+        var item = ProbeItem(id: string(json, "id") ?? "", title: string(json, "title") ?? string(json, "fulltitle") ?? localized("Untitled"))
         item.uploader = string(json, "uploader")
         item.channel = string(json, "channel")
         item.channelID = string(json, "channel_id")
@@ -187,7 +187,7 @@ public enum ProbeParser {
         let entries = (json["entries"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
         var collection = ProbeCollection(
             id: string(json, "id") ?? "",
-            title: string(json, "title") ?? "Untitled",
+            title: string(json, "title") ?? localized("Untitled"),
             entryCount: double(json, "playlist_count").map { Int($0) } ?? entries.count,
             entries: entries.compactMap(entry)
         )

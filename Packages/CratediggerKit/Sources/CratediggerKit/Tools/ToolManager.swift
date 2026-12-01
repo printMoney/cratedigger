@@ -27,11 +27,11 @@ public enum ToolError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .checksumMismatch(kind, _, _): "\(kind.displayName): the download didn't match its published checksum, so it wasn't installed."
-        case let .unpackFailed(kind, detail): "\(kind.displayName): couldn't unpack the download (\(detail))."
-        case let .executableMissing(kind): "\(kind.displayName): the download didn't contain the program."
-        case let .doesNotRun(kind, detail): "\(kind.displayName) doesn't start on this Mac (\(detail))."
-        case let .alreadyInstalling(kind): "\(kind.displayName) is already being installed."
+        case let .checksumMismatch(kind, _, _): localized("\(kind.displayName): the download didn't match its published checksum, so it wasn't installed.")
+        case let .unpackFailed(kind, detail): localized("\(kind.displayName): couldn't unpack the download (\(detail)).")
+        case let .executableMissing(kind): localized("\(kind.displayName): the download didn't contain the program.")
+        case let .doesNotRun(kind, detail): localized("\(kind.displayName) doesn't start on this Mac (\(detail)).")
+        case let .alreadyInstalling(kind): localized("\(kind.displayName) is already being installed.")
         case let .someFailed(messages): messages.joined(separator: "\n")
         }
     }

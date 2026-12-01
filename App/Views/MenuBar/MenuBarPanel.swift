@@ -25,15 +25,15 @@ struct MenuBarPanel: View {
                 Button("Open \(AppInfo.name)") { app.showMainWindow() }
                 Spacer()
                 if app.summary.active > 0 {
-                    icon("pause.fill", "Pause All") { app.pauseAll() }
+                    icon("pause.fill", Text("Pause All")) { app.pauseAll() }
                 } else if app.summary.paused > 0 {
-                    icon("play.fill", "Resume All") { app.resumeAll() }
+                    icon("play.fill", Text("Resume All")) { app.resumeAll() }
                 }
-                icon("gearshape", "Settings…") {
+                icon("gearshape", Text("Settings…")) {
                     NSApp.activate()
                     openSettings()
                 }
-                icon("power", "Quit \(AppInfo.name)") { NSApp.terminate(nil) }
+                icon("power", Text("Quit \(AppInfo.name)")) { NSApp.terminate(nil) }
             }
             .buttonStyle(.borderless)
         }
@@ -43,13 +43,13 @@ struct MenuBarPanel: View {
 
     private func restText(_ shown: Int) -> String? {
         var parts: [String] = []
-        if shown > 5 { parts.append("\((shown - 5).formatted()) more") }
-        if app.summary.queued > 0 { parts.append("\(app.summary.queued.formatted()) queued") }
-        if parts.isEmpty, shown == 0, app.summary.active == 0 { return "Nothing is downloading." }
+        if shown > 5 { parts.append(localized("\(shown - 5) more")) }
+        if app.summary.queued > 0 { parts.append(localized("\(app.summary.queued) queued")) }
+        if parts.isEmpty, shown == 0, app.summary.active == 0 { return localized("Nothing is downloading.") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private func icon(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+    private func icon(_ symbol: String, _ title: Text, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(width: 20, height: 20) }
             .help(title)
             .accessibilityLabel(title)
@@ -71,7 +71,7 @@ private struct ClipboardCard: View {
             if app.quickAdds > 0 {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(app.quickAdds == 1 ? "Looking at the link…" : "Looking at \(app.quickAdds.formatted()) links…").foregroundStyle(.secondary)
+                    Text(app.quickAdds == 1 ? "Looking at the link…" : "Looking at \(app.quickAdds) links…").foregroundStyle(.secondary)
                 }
             } else if let answer = app.quickAnswer {
                 Label {
@@ -82,7 +82,7 @@ private struct ClipboardCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: answer.isProblem ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(answer.isProblem ? AnyShapeStyle(.caution) : AnyShapeStyle(.good))
+                        .foregroundStyle(answer.isProblem ? .orange : .green)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -160,7 +160,7 @@ private struct ResumeOffer: View {
 
     var body: some View {
         HStack {
-            Text("\(Format.count(app.interruptedCount, "download")) didn't finish last time.").font(.callout)
+            Text(app.interruptedCount == 1 ? "1 download didn't finish last time." : "\(app.interruptedCount) downloads didn't finish last time.").font(.callout)
             Spacer()
             Button("Resume") { app.resumeInterrupted() }
             Button("Not Now") { app.dismissInterrupted() }
@@ -181,17 +181,17 @@ private struct MiniJobRow: View {
                 Text(job.statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
             }
             if job.state == .paused {
-                button("play.fill", "Resume") { app.resume(job) }
+                button("play.fill", Text("Resume")) { app.resume(job) }
             } else {
-                button("pause.fill", "Pause") { app.pause(job) }
+                button("pause.fill", Text("Pause")) { app.pause(job) }
             }
-            button("xmark", "Cancel") { app.cancel(job) }
+            button("xmark", Text("Cancel")) { app.cancel(job) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(job.title), \(job.statusLine)")
     }
 
-    private func button(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+    private func button(_ symbol: String, _ title: Text, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(width: 18, height: 18) }
             .buttonStyle(.borderless)
             .help(title)

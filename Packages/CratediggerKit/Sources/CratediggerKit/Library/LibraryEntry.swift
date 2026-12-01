@@ -14,7 +14,7 @@ public struct LibraryEntry: Identifiable, Hashable, Sendable {
     public let date: Date
     public let file: URL
 
-    public var kind: String { mode == .music ? "Music" : "Video" }
+    public var kind: String { mode == .music ? localized("Music") : localized("Video") }
     public var folder: String { file.deletingLastPathComponent().lastPathComponent }
 
     public init(_ item: FinishedItem, in job: DownloadJob) {

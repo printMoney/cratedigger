@@ -10,7 +10,7 @@ let package = Package(
         .executable(name: "cdctl", targets: ["cdctl"]),
     ],
     targets: [
-        .target(name: "CratediggerKit"),
+        .target(name: "CratediggerKit", resources: [.process("Resources")]),
         .executableTarget(name: "cdctl", dependencies: ["CratediggerKit"]),
         .testTarget(
             name: "CratediggerKitTests",

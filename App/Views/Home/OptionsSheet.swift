@@ -76,7 +76,7 @@ struct OptionsSheet: View {
                             .multilineTextAlignment(.trailing)
                     }
                     if let warning = extraArgumentsWarning {
-                        Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution)
+                        WarningLabel(verbatim: warning)
                     }
                 }
             }
@@ -99,8 +99,8 @@ struct OptionsSheet: View {
     private var extraArgumentsWarning: String? {
         let text = app.field.options.extraArguments.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return nil }
-        guard let words = try? ShellQuote.split(text) else { return "These arguments can't be read: check the quotes." }
-        return ShellQuote.runsCommands(words) ? "--exec runs commands on your Mac. Only use it if you know what it does." : nil
+        guard let words = try? ShellQuote.split(text) else { return localized("These arguments can't be read: check the quotes.") }
+        return ShellQuote.runsCommands(words) ? localized("--exec runs commands on your Mac. Only use it if you know what it does.") : nil
     }
 
     private func copyCommand() {
@@ -111,7 +111,7 @@ struct OptionsSheet: View {
             let arguments = try ArgumentBuilder.arguments(for: request, context: context)
             app.copy(ArgumentBuilder.commandLine(arguments: arguments, tools: app.tools.toolPaths))
         } catch {
-            app.say("Can't build the command", "The extra yt-dlp arguments can't be read: check the quotes.")
+            app.say(localized("Can't build the command"), localized("The extra yt-dlp arguments can't be read: check the quotes."))
         }
     }
 }
@@ -142,7 +142,7 @@ private struct FiltersSection: View {
                     Button("Select All") { field.options.filters.selectedIDs = nil }
                     Button("None") { field.options.filters.selectedIDs = [] }
                     Spacer()
-                    Stepper("\(isChannel ? "Newest" : "First") \(newest)", value: $newest, in: 1...max(1, collection.entries.count))
+                    Stepper(isChannel ? "Newest \(newest)" : "First \(newest)", value: $newest, in: 1...max(1, collection.entries.count))
                         .monospacedDigit()
                         .fixedSize()
                     Button("Select") { field.options.filters.selectedIDs = Array(collection.entries.prefix(newest).map(\.id)) }
@@ -168,8 +168,8 @@ private struct FiltersSection: View {
     private var isChannel: Bool { app.field.plannedRequest?.kind == .channel }
 
     private var selectionSummary: String {
-        guard let ids = app.field.options.filters.selectedIDs else { return "all \(collection.entries.count.formatted())" }
-        return "\(ids.count.formatted()) of \(collection.entries.count.formatted())"
+        guard let ids = app.field.options.filters.selectedIDs else { return localized("all \(collection.entries.count)") }
+        return localized("\(ids.count) of \(collection.entries.count)")
     }
 
     private func selected(_ id: String) -> Binding<Bool> {
@@ -191,7 +191,7 @@ private struct FiltersSection: View {
     }
 
     /// yyyyMMdd strings, as yt-dlp's upload_date.
-    private func optionalDate(_ title: String, _ path: WritableKeyPath<FilterOptions, String?>) -> some View {
+    private func optionalDate(_ title: LocalizedStringKey, _ path: WritableKeyPath<FilterOptions, String?>) -> some View {
         let formatter = DateFormatter()
         // The day the picker shows is the day that counts (it works in the Mac's time zone).
         formatter.locale = Locale(identifier: "en_US_POSIX")

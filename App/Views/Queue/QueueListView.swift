@@ -5,6 +5,8 @@ import SwiftUI
 struct QueueListView: View {
     @Environment(AppModel.self) private var app
     let sections: QueueSections
+    @Environment(\.appearsActive) private var appearsActive
+    @FocusState private var isFocused: Bool
     @State private var selection: Set<DownloadJob.ID> = []
 
     var body: some View {
@@ -18,6 +20,7 @@ struct QueueListView: View {
                     if app.showsFinishedToday { rows(sections.finishedToday) }
                 }
             }
+            .focused($isFocused)
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
             .contentMargins(.top, 0, for: .scrollContent)
@@ -55,7 +58,7 @@ struct QueueListView: View {
         sections.all.filter { ids.contains($0.id) }
     }
 
-    @ViewBuilder private func section(_ title: String, _ jobs: [DownloadJob], clearing help: String? = nil) -> some View {
+    @ViewBuilder private func section(_ title: LocalizedStringKey, _ jobs: [DownloadJob], clearing help: LocalizedStringKey? = nil) -> some View {
         if !jobs.isEmpty {
             header {
                 Text(title).accessibilityAddTraits(.isHeader)
@@ -68,7 +71,8 @@ struct QueueListView: View {
 
     private func rows(_ jobs: [DownloadJob]) -> some View {
         ForEach(jobs) { job in
-            JobRow(job: job, isSelected: selection.contains(job.id))
+            let isSelected = selection.contains(job.id)
+            JobRow(job: job, isSelected: isSelected, isOnAccent: isSelected && isFocused && appearsActive)
                 .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                 .alignmentGuide(.listRowSeparatorLeading) { _ in JobRow.textInset }
         }
@@ -91,7 +95,7 @@ struct QueueListView: View {
             Button {
                 withAnimation(.snappy) { app.showsFinishedToday.toggle() }
             } label: {
-                Label("Finished Today (\(sections.finishedToday.count.formatted()))",
+                Label("Finished Today (\(sections.finishedToday.count))",
                       systemImage: app.showsFinishedToday ? "chevron.down" : "chevron.right")
             }
             .buttonStyle(.plain)
@@ -102,7 +106,7 @@ struct QueueListView: View {
         }
     }
 
-    private func clearButton(_ jobs: [DownloadJob], _ help: String) -> some View {
+    private func clearButton(_ jobs: [DownloadJob], _ help: LocalizedStringKey) -> some View {
         Button("Clear") { app.remove(jobs) }
             .buttonStyle(.borderless)
             .font(.callout)
@@ -124,7 +128,7 @@ struct JobMenu: View {
         }
         if !pausable.isEmpty { Button("Pause") { pausable.forEach(app.pause) } }
         if !paused.isEmpty { Button("Resume") { paused.forEach(app.resume) } }
-        if !retriable.isEmpty { Button(retriable.count == 1 ? retriable[0].retryTitle : "Retry") { retriable.forEach(app.retry) } }
+        if !retriable.isEmpty { Button(retriable.count == 1 ? retriable[0].retryTitle : localized("Retry")) { retriable.forEach(app.retry) } }
         let active = jobs.filter { !$0.state.isFinished }
         if !active.isEmpty { Button("Cancel") { active.forEach(app.cancel) } }
         if !pausable.isEmpty || !paused.isEmpty || !retriable.isEmpty || !active.isEmpty { Divider() }
@@ -146,9 +150,11 @@ struct JobRow: View {
     /// Where the text starts (the separators start there, too).
     nonisolated static let textInset = picture + spacing
     @Environment(AppModel.self) private var app
-    @Environment(\.backgroundProminence) private var prominence
+    @Environment(\.colorScheme) private var colorScheme
     let job: DownloadJob
     var isSelected = false
+    /// Selected in the list that has the keyboard: it lies on the accent colour.
+    var isOnAccent = false
     @State private var hovering = false
     @State private var showsFailures = false
 
@@ -161,7 +167,7 @@ struct JobRow: View {
                     .font(.body.weight(.medium))
                 Text(job.statusLine)
                     .font(.callout)
-                    .foregroundStyle(job.state == .failed && prominence != .increased ? AnyShapeStyle(.caution) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(isOnAccent ? AnyShapeStyle(.white) : job.state == .failed ? AnyShapeStyle(.caution) : AnyShapeStyle(.secondary))
                     .lineLimit(job.state == .failed ? 2 : 1)
                     .monospacedDigit()
                 if job.state.isRunning || job.state == .paused {
@@ -169,11 +175,12 @@ struct JobRow: View {
                         .progressViewStyle(.linear)
                         .controlSize(.small)
                         .opacity(job.overallFraction == nil ? 0.4 : 1)
+                        .tint(isOnAccent ? .white : nil)
                         .accessibilityHidden(true)
                 }
             }
             Spacer(minLength: 8)
-            help
+            help.environment(\.colorScheme, isOnAccent ? .dark : colorScheme)
             // Both always take their space, so nothing moves when the pointer comes.
             ZStack(alignment: .trailing) {
                 StatusChip(state: job.state).opacity(showsActions ? 0 : 1)
@@ -194,14 +201,14 @@ struct JobRow: View {
 
     private var spokenStatus: String {
         guard job.state.isRunning || job.state == .paused, let fraction = job.overallFraction else { return job.statusLine }
-        return "\(job.statusLine), \(fraction.formatted(.percent.precision(.fractionLength(0))))"
+        return "\(job.statusLine), \(Format.percent(fraction))"
     }
 
     /// What to do about a problem: the error's own button, the failed items, an unplayable file.
     @ViewBuilder private var help: some View {
         Group {
             if !job.failures.isEmpty {
-                Button(job.failures.count == 1 ? "1 Problem" : "\(job.failures.count.formatted()) Problems") { showsFailures = true }
+                Button(job.failures.count == 1 ? "1 Problem" : "\(job.failures.count) Problems") { showsFailures = true }
                     .popover(isPresented: $showsFailures, arrowEdge: .bottom) { FailureList(job: job) }
                     .help("Which items didn't work, and why")
             }
@@ -219,11 +226,11 @@ struct JobRow: View {
 
     @ViewBuilder private var actions: some View {
         HStack(spacing: 2) {
-            if job.canPause { iconButton("pause.fill", "Pause") { app.pause(job) } }
-            if job.state == .paused { iconButton("play.fill", "Resume") { app.resume(job) } }
-            if job.canRetry { iconButton("arrow.clockwise", job.retryTitle) { app.retry(job) } }
-            if !job.state.isFinished { iconButton("xmark", "Cancel") { app.cancel(job) } }
-            iconButton("magnifyingglass", "Show in Finder") { app.reveal(job) }
+            if job.canPause { iconButton("pause.fill", Text("Pause")) { app.pause(job) } }
+            if job.state == .paused { iconButton("play.fill", Text("Resume")) { app.resume(job) } }
+            if job.canRetry { iconButton("arrow.clockwise", Text(verbatim: job.retryTitle)) { app.retry(job) } }
+            if !job.state.isFinished { iconButton("xmark", Text("Cancel")) { app.cancel(job) } }
+            iconButton("magnifyingglass", Text("Show in Finder")) { app.reveal(job) }
         }
         .frame(minWidth: 84, alignment: .trailing)
     }
@@ -238,7 +245,7 @@ struct JobRow: View {
         Button("Show Log") { app.showLog(job) }
     }
 
-    private func iconButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ symbol: String, _ title: Text, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).frame(width: 24, height: 24).contentShape(.rect)
         }

@@ -15,9 +15,9 @@ public enum HomebrewAdvice {
     }
 
     public static func message(installed: String?, latest: String?) -> String {
-        var text = "Cratedigger then uses yt-dlp, FFmpeg and Deno from Homebrew and doesn't update them."
+        var text = localized("Cratedigger then uses yt-dlp, FFmpeg and Deno from Homebrew and doesn't update them.")
         if isOlder(installed, than: latest), let installed, let latest {
-            text += " Homebrew's yt-dlp (\(installed)) is older than the newest one (\(latest)), so YouTube may not work until you run “brew upgrade yt-dlp” in Terminal."
+            text += " " + localized("Homebrew's yt-dlp (\(installed)) is older than the newest one (\(latest)), so YouTube may not work until you run “brew upgrade yt-dlp” in Terminal.")
         }
         return text
     }

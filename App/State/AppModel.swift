@@ -10,9 +10,9 @@ enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .downloads: "Downloads"
-        case .library: "Library"
-        case .subscriptions: "Subscriptions"
+        case .downloads: localized("Downloads")
+        case .library: localized("Library")
+        case .subscriptions: localized("Subscriptions")
         }
     }
 
@@ -40,7 +40,7 @@ struct AppAlert: Identifiable {
     let title: String
     let message: String
     var choices: [Choice] = []
-    var dismissTitle = "OK"
+    var dismissTitle = localized("OK")
     /// The chosen index, or nil for Cancel/OK.
     var answer: (Int?) -> Void = { _ in }
 }
@@ -154,10 +154,10 @@ final class AppModel: SmartFieldHost {
             updateSummary()
             offerToResume()
             if let damaged = loaded.damagedFile {
-                say("The list of downloads was damaged",
+                say(localized("The list of downloads was damaged"),
                     loaded.jobs.isEmpty
-                        ? "Cratedigger starts with an empty list. Your files are still there. The damaged list was kept as “\(damaged.lastPathComponent)”."
-                        : "The last good list was restored. The damaged one was kept as “\(damaged.lastPathComponent)”.")
+                        ? localized("Cratedigger starts with an empty list. Your files are still there. The damaged list was kept as “\(damaged.lastPathComponent)”.")
+                        : localized("The last good list was restored. The damaged one was kept as “\(damaged.lastPathComponent)”."))
             }
             DemoOptions.applyLaunchState(to: self)
         }
@@ -227,10 +227,10 @@ final class AppModel: SmartFieldHost {
         guard listLoaded, !offeredResume, count > 0, isMainWindowOpen, !DemoOptions.skipsResumeOffer else { return }
         offeredResume = true
         Task {
-            let answer = await ask(count == 1 ? "Continue the unfinished download?" : "Continue \(count) unfinished downloads?",
-                                   count == 1 ? "It was running when Cratedigger ended last time and continues where it stopped."
-                                       : "They were running when Cratedigger ended last time and continue where they stopped.",
-                                   [.init(title: "Continue")], dismissTitle: "Not Now")
+            let answer = await ask(count == 1 ? localized("Continue the unfinished download?") : localized("Continue \(count) unfinished downloads?"),
+                                   count == 1 ? localized("It was running when Cratedigger ended last time and continues where it stopped.")
+                                       : localized("They were running when Cratedigger ended last time and continue where they stopped."),
+                                   [.init(title: localized("Continue"))], dismissTitle: localized("Not Now"))
             if answer == 0 { resumeInterrupted() } else { dismissInterrupted() }
         }
     }
@@ -262,7 +262,7 @@ final class AppModel: SmartFieldHost {
     /// Several can be under way at once: no link is dropped because another one takes long.
     func quickAdd(_ text: String, format: OutputFormat? = nil) {
         guard readyToDownload else {
-            answer(QuickAnswer(title: "Cratedigger isn't ready yet", body: "Open it to set up the helper tools.", isProblem: true))
+            answer(QuickAnswer(title: localized("Cratedigger isn't ready yet"), body: localized("Open it to set up the helper tools."), isProblem: true))
             return
         }
         quickAdds += 1
@@ -272,14 +272,14 @@ final class AppModel: SmartFieldHost {
             let titles = planned.map(\.title).joined(separator: ", ")
             let known = Intake.review(planned, jobs: jobs)
             if planned.isEmpty, unreadable.isEmpty {
-                answer(QuickAnswer(title: "No link found", body: "Copy a link from your browser first.", isProblem: true))
+                answer(QuickAnswer(title: localized("No link found"), body: localized("Copy a link from your browser first."), isProblem: true))
             } else if !planned.isEmpty, known.ready.isEmpty, known.again.isEmpty {
-                answer(QuickAnswer(title: "Already in the queue", body: titles))
+                answer(QuickAnswer(title: localized("Already in the queue"), body: titles))
             } else if !planned.isEmpty, await add(planned) {
-                answer(QuickAnswer(title: planned.count == 1 ? "Download added" : "\(planned.count) downloads added", body: titles))
+                answer(QuickAnswer(title: planned.count == 1 ? localized("Download added") : localized("\(planned.count) downloads added"), body: titles))
             }
             for item in unreadable {
-                answer(QuickAnswer(title: "Couldn't read the link", body: "\(item.diagnosis.message)\n\(item.url.absoluteString)", isProblem: true))
+                answer(QuickAnswer(title: localized("Couldn't read the link"), body: "\(item.diagnosis.message)\n\(item.url.absoluteString)", isProblem: true))
             }
         }
     }
@@ -300,7 +300,7 @@ final class AppModel: SmartFieldHost {
     }
 
     /// The index of the chosen answer, or nil for Cancel.
-    func ask(_ title: String, _ message: String, _ choices: [AppAlert.Choice], dismissTitle: String = "Cancel") async -> Int? {
+    func ask(_ title: String, _ message: String, _ choices: [AppAlert.Choice], dismissTitle: String = localized("Cancel")) async -> Int? {
         await withCheckedContinuation { continuation in
             show(AppAlert(title: title, message: message, choices: choices, dismissTitle: dismissTitle) { continuation.resume(returning: $0) })
         }
@@ -344,7 +344,7 @@ final class AppModel: SmartFieldHost {
     }
 
     func report(unreadable: [(url: URL, diagnosis: Diagnosis)]) {
-        say(unreadable.count == 1 ? "One link couldn't be read" : "\(unreadable.count) links couldn't be read",
+        say(unreadable.count == 1 ? localized("One link couldn't be read") : localized("\(unreadable.count) links couldn't be read"),
             unreadable.map { "\($0.url.absoluteString)\n\($0.diagnosis.message)" }.joined(separator: "\n\n"))
     }
 
@@ -389,9 +389,9 @@ final class AppModel: SmartFieldHost {
         }
         if let shortage = Intake.shortage(for: ready, available: { DiskSpace.available(at: $0) },
                                           archived: { $0.usesArchive ? ArchiveFile.ids(in: $0.archiveFile) : [] }) {
-            let answer = await ask("Not enough free space",
-                                   "This needs about \(Format.bytes(shortage.needed)); \(Format.bytes(shortage.available)) are free.",
-                                   [.init(title: "Download Anyway", isDestructive: true)])
+            let answer = await ask(localized("Not enough free space"),
+                                   localized("This needs about \(Format.bytes(shortage.needed)); \(Format.bytes(shortage.available)) are free."),
+                                   [.init(title: localized("Download Anyway"), isDestructive: true)])
             if answer == nil { return false }
         }
         guard !Task.isCancelled else { return false } // the field was cleared meanwhile
@@ -410,18 +410,18 @@ final class AppModel: SmartFieldHost {
     private func askAboutRepeats(_ again: [Intake.Again], others: Int) async -> RepeatAnswer {
         if again.count == 1, others == 0 {
             let item = again[0]
-            var message = "Download it again?"
+            var message = localized("Download it again?")
             if let old = item.planned.request.replaces {
-                message += " The new file replaces “\(URL(filePath: old).lastPathComponent)” once it is complete."
+                message += " " + localized("The new file replaces “\(URL(filePath: old).lastPathComponent)” once it is complete.")
             } else if item.planned.request.kind.isCollection {
-                message += " Only what isn't in its folder's archive yet is downloaded."
+                message += " " + localized("Only what isn't in its folder's archive yet is downloaded.")
             }
-            let answer = await ask("Downloaded on \(item.date.formatted(date: .long, time: .omitted))", message, [.init(title: "Download Again")])
+            let answer = await ask(localized("Downloaded on \(item.date.formatted(date: .long, time: .omitted))"), message, [.init(title: localized("Download Again"))])
             return answer == 0 ? .again : .cancel
         }
         let names = again.prefix(5).map { "• \($0.planned.title)" }.joined(separator: "\n") + (again.count > 5 ? "\n…" : "")
-        let answer = await ask(again.count == 1 ? "One of these was downloaded before" : "\(again.count) of these were downloaded before", names,
-                               [.init(title: "Download Again"), .init(title: others > 0 ? "Skip Them" : "Skip All")])
+        let answer = await ask(again.count == 1 ? localized("One of these was downloaded before") : localized("\(again.count) of these were downloaded before"), names,
+                               [.init(title: localized("Download Again")), .init(title: others > 0 ? localized("Skip Them") : localized("Skip All"))])
         return switch answer {
         case 0: .again
         case 1: .skip
@@ -455,7 +455,7 @@ final class AppModel: SmartFieldHost {
 
     func reveal(files: [URL]) {
         let present = files.filter { FileManager.default.fileExists(atPath: $0.path) }
-        guard !present.isEmpty else { return say("File not found", "It was moved, renamed or deleted since the download.") }
+        guard !present.isEmpty else { return say(localized("File not found"), localized("It was moved, renamed or deleted since the download.")) }
         NSWorkspace.shared.activateFileViewerSelecting(present)
     }
 
@@ -470,7 +470,7 @@ final class AppModel: SmartFieldHost {
             var item = item
             if item.tags == nil { item.tags = try? await MediaInfo.inspect(URL(filePath: item.filepath), ffprobe: tools.toolPaths.ffprobe)?.tags }
             guard let request = Redownload.request(for: item, in: job, as: format, options: settings.options(for: format.mode)) else {
-                say("Can't download this again", "The link this file came from isn't known any more.")
+                say(localized("Can't download this again"), localized("The link this file came from isn't known any more."))
                 return
             }
             if let id = Redownload.queued(request, in: jobs) {
@@ -479,9 +479,9 @@ final class AppModel: SmartFieldHost {
                 return
             }
             if let old = request.replaces {
-                let answer = await ask("Replace “\(URL(filePath: old).lastPathComponent)”?",
-                                       "The current file stays until the new one is complete. Changes you made to its tags are lost.",
-                                       [.init(title: "Download and Replace")])
+                let answer = await ask(localized("Replace “\(URL(filePath: old).lastPathComponent)”?"),
+                                       localized("The current file stays until the new one is complete. Changes you made to its tags are lost."),
+                                       [.init(title: localized("Download and Replace"))])
                 guard answer != nil else { return }
             }
             await enqueue(PlannedDownload(request: request, title: title))
@@ -526,7 +526,7 @@ final class AppModel: SmartFieldHost {
             }
         }
         forget(moved)
-        if !problems.isEmpty { say("Some files couldn't be moved to the Trash", problems.joined(separator: "\n")) }
+        if !problems.isEmpty { say(localized("Some files couldn't be moved to the Trash"), problems.joined(separator: "\n")) }
     }
 
     // MARK: - Queue
@@ -549,9 +549,9 @@ final class AppModel: SmartFieldHost {
         let active = jobs.filter { !$0.state.isFinished }
         guard !active.isEmpty else { return remove(jobs) }
         Task {
-            let answer = await ask(active.count == 1 ? "Cancel “\(active[0].title)”?" : "Cancel \(active.count) downloads?",
-                                   "They are taken off the list. Files that are already complete stay in the Library.",
-                                   [.init(title: "Cancel and Remove", isDestructive: true)], dismissTitle: "Keep")
+            let answer = await ask(active.count == 1 ? localized("Cancel “\(active[0].title)”?") : localized("Cancel \(active.count) downloads?"),
+                                   localized("They are taken off the list. Files that are already complete stay in the Library."),
+                                   [.init(title: localized("Cancel and Remove"), isDestructive: true)], dismissTitle: localized("Keep"))
             if answer == 0 { remove(jobs) }
         }
     }
@@ -565,7 +565,7 @@ final class AppModel: SmartFieldHost {
     func showLog(_ job: DownloadJob) { logJob = job }
 
     func log(for job: DownloadJob) async -> String {
-        await engine.log(for: job.id)?.text ?? "(No output yet.)"
+        await engine.log(for: job.id)?.text ?? localized("(No output yet.)")
     }
 
     /// The exact command, with the current tools and network settings.
@@ -668,14 +668,14 @@ final class AppModel: SmartFieldHost {
     }
 
     private func reinstallDeno() async -> Bool {
-        if tools.location == .homebrew { return await leaveHomebrew("It can't repair those. Run “brew reinstall deno” in Terminal, or let Cratedigger use its own tools.") }
+        if tools.location == .homebrew { return await leaveHomebrew(localized("It can't repair those. Run “brew reinstall deno” in Terminal, or let Cratedigger use its own tools.")) }
         if await tools.reinstall([.deno]) { return true }
-        say("Deno couldn't be reinstalled", tools.installError ?? "Try again in Settings ▸ Tools.")
+        say(localized("Deno couldn't be reinstalled"), tools.installError ?? localized("Try again in Settings ▸ Tools."))
         return false
     }
 
     private func leaveHomebrew(_ advice: String) async -> Bool {
-        guard await ask("Cratedigger uses your Homebrew tools", advice, [.init(title: "Use Cratedigger's Own Tools")]) == 0 else { return false }
+        guard await ask(localized("Cratedigger uses your Homebrew tools"), advice, [.init(title: localized("Use Cratedigger's Own Tools"))]) == 0 else { return false }
         await tools.useOwnTools()
         return tools.allRunning
     }
@@ -684,11 +684,11 @@ final class AppModel: SmartFieldHost {
         switch await tools.updateNow() {
         case .updated: return true
         case .homebrew:
-            return await leaveHomebrew("It can't update those. Run “brew upgrade yt-dlp” in Terminal, or let Cratedigger use its own tools, which it keeps up to date.")
+            return await leaveHomebrew(localized("It can't update those. Run “brew upgrade yt-dlp” in Terminal, or let Cratedigger use its own tools, which it keeps up to date."))
         case .nothingNewer:
-            say("yt-dlp is up to date", "Its newest version can't handle this link yet. Try again in a day or two, or switch to the Nightly channel in Settings ▸ Tools.")
+            say(localized("yt-dlp is up to date"), localized("Its newest version can't handle this link yet. Try again in a day or two, or switch to the Nightly channel in Settings ▸ Tools."))
         case let .failed(message):
-            say("The update didn't work", message)
+            say(localized("The update didn't work"), message)
         }
         return false
     }
@@ -698,8 +698,8 @@ final class AppModel: SmartFieldHost {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "Choose"
-        panel.message = "Downloads go into this folder (playlists and channels get a sub-folder)."
+        panel.prompt = localized("Choose")
+        panel.message = localized("Downloads go into this folder (playlists and channels get a sub-folder).")
         panel.preventsApplicationTerminationWhenModal = false
         return panel.runModal() == .OK ? panel.url : nil
     }

@@ -70,7 +70,7 @@ struct OnboardingView: View {
                 tools.showsOnboarding = false
             }
         } message: {
-            Text(homebrewAdvice + " You can change this in Settings ▸ Tools.")
+            Text(homebrewAdvice + " " + localized("You can change this in Settings ▸ Tools."))
         }
         .padding(28)
         .frame(width: 580)
@@ -79,8 +79,7 @@ struct OnboardingView: View {
 
     @ViewBuilder private var footerText: some View {
         if let error = tools.installError {
-            Label(error, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.caution)
+            WarningLabel(verbatim: error)
                 .lineLimit(3)
                 .font(.callout)
         } else if tools.isInstalling {
@@ -153,12 +152,12 @@ private struct ToolRow: View {
             Label("Installing", systemImage: "shippingbox").foregroundStyle(.secondary)
         case .done:
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.good)
+                .foregroundStyle(.green)
                 .font(.title3)
                 .accessibilityLabel("Installed")
         case let .failed(message):
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.caution)
+                .foregroundStyle(.orange)
                 .font(.title3)
                 .help(message)
                 .accessibilityLabel("Failed: \(message)")

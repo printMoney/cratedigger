@@ -99,13 +99,13 @@ enum AboutPanel {
             if let link { attributes[.link] = URL(string: link) }
             credits.append(NSAttributedString(string: text, attributes: attributes))
         }
-        add("Downloads with ")
+        add(localized("Made possible by"))
+        add(" ")
         add("yt-dlp", link: "https://github.com/yt-dlp/yt-dlp")
-        add(", converts with ")
+        add(", ")
         add("FFmpeg", link: "https://ffmpeg.org")
-        add(", solves YouTube's puzzles with ")
+        add(", ")
         add("Deno", link: "https://deno.com")
-        add(".")
         let centered = NSMutableParagraphStyle()
         centered.alignment = .center
         credits.addAttribute(.paragraphStyle, value: centered, range: NSRange(location: 0, length: credits.length))

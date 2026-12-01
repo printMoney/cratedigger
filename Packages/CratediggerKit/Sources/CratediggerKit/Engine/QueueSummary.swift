@@ -23,8 +23,10 @@ public struct QueueSummary: Sendable, Equatable {
 
     /// "2 downloading · 3 queued · 1 paused", or nil when there is nothing to say.
     public var text: String? {
-        let parts = [(running, "downloading"), (queued, "queued"), (paused, "paused")]
-            .filter { $0.0 > 0 }.map { "\($0.0.formatted()) \($0.1)" }
+        var parts: [String] = []
+        if running > 0 { parts.append(localized("\(running) downloading")) }
+        if queued > 0 { parts.append(localized("\(queued) queued")) }
+        if paused > 0 { parts.append(localized("\(paused) paused")) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -87,11 +89,11 @@ public struct DownloadNotice: Sendable, Equatable {
         case .done:
             return DownloadNotice(kind: .finished, jobID: new.id, title: new.title, body: summary(new))
         case .failed:
-            let reason = new.diagnosis?.message ?? "Open Cratedigger to see why."
+            let reason = new.diagnosis?.message ?? localized("Open Cratedigger to see why.")
             guard new.finished.isEmpty else {
-                return DownloadNotice(kind: .failed, jobID: new.id, title: "“\(new.title)” stopped early", body: "\(reason) \(files(new)).")
+                return DownloadNotice(kind: .failed, jobID: new.id, title: localized("“\(new.title)” stopped early"), body: "\(reason) \(files(new)).")
             }
-            return DownloadNotice(kind: .failed, jobID: new.id, title: "Couldn't download “\(new.title)”", body: reason)
+            return DownloadNotice(kind: .failed, jobID: new.id, title: localized("Couldn't download “\(new.title)”"), body: reason)
         default:
             return nil
         }
@@ -99,17 +101,17 @@ public struct DownloadNotice: Sendable, Equatable {
 
     private static func summary(_ job: DownloadJob) -> String {
         if job.finished.isEmpty {
-            return job.alreadyInArchive > 0 ? "Up to date: nothing new." : "Nothing was downloaded."
+            return job.alreadyInArchive > 0 ? localized("Up to date: nothing new.") : localized("Nothing was downloaded.")
         }
         if job.finished.count == 1, (job.targetCount ?? 1) <= 1, job.failures.isEmpty {
-            return ["Downloaded", job.finished[0].badge].compactMap { $0 }.joined(separator: " · ")
+            return [localized("Downloaded"), job.finished[0].badge].compactMap { $0 }.joined(separator: " · ")
         }
         var parts = [files(job)]
-        if !job.failures.isEmpty { parts.append("\(job.failures.count.formatted()) failed") }
+        if !job.failures.isEmpty { parts.append(localized("\(job.failures.count) failed")) }
         return parts.joined(separator: " · ")
     }
 
     private static func files(_ job: DownloadJob) -> String {
-        job.finished.count == 1 ? "1 file downloaded" : "\(job.finished.count.formatted()) files downloaded"
+        job.finished.count == 1 ? localized("1 file downloaded") : localized("\(job.finished.count) files downloaded")
     }
 }

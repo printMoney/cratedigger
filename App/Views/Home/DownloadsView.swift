@@ -20,6 +20,9 @@ struct DownloadsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The controls float: the queue scrolls away underneath them.
         .safeAreaBar(edge: .top, spacing: 0) { DownloadControls() }
+        .scrollEdgeEffectStyle(.hard, for: .top)
+        // Nothing scrolls there: no line under the title.
+        .toolbarBackgroundVisibility(sections.isEmpty ? .hidden : .automatic, for: .windowToolbar)
     }
 }
 
@@ -49,7 +52,7 @@ private struct DownloadControls: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 4)
+        .padding(.top, 8)
         .padding(.bottom, 12)
         .animation(.snappy, value: app.field.hasDetection)
         .onChange(of: app.field.detection) { announce() }
@@ -60,7 +63,7 @@ private struct DownloadControls: View {
         let text: String? = switch app.field.detection {
         case let .ready(classification, result): "\(classification.kindLabel): \(result.title)"
         case let .failed(_, diagnosis): "\(diagnosis.title). \(diagnosis.message)"
-        case let .links(urls): Format.count(urls.count, "link")
+        case let .links(urls): localized("\(urls.count) links")
         case .idle, .search, .probing: nil
         }
         if let text { AccessibilityNotification.Announcement(text).post() }
@@ -161,8 +164,7 @@ struct DetectionCard: View {
                 case let .failed(_, diagnosis):
                     FailedCard(diagnosis: diagnosis)
                 case let .links(urls):
-                    Label("\(Format.count(urls.count, "link")) — each becomes its own download", systemImage: "link.badge.plus")
-                        .font(.title3)
+                    LinksCard(urls: urls)
                 case .idle, .search:
                     EmptyView()
                 }
@@ -175,6 +177,35 @@ struct DetectionCard: View {
     }
 }
 
+/// Several links at once.
+private struct LinksCard: View {
+    let urls: [URL]
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "link.badge.plus")
+                .font(.system(size: 30))
+                .foregroundStyle(.secondary)
+                .frame(width: DetectionCard.contentHeight)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(urls.count) links — each becomes its own download").font(.title3.weight(.semibold))
+                Text(sites).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+
+    /// "youtube.com, soundcloud.com"
+    private var sites: String {
+        var seen: [String] = []
+        for url in urls {
+            let host = (url.host() ?? "").replacing(/^www\./, with: "")
+            if !host.isEmpty, !seen.contains(host) { seen.append(host) }
+        }
+        return seen.formatted(.list(type: .and, width: .narrow))
+    }
+}
+
 /// Why a link can't be read, with what helps.
 private struct FailedCard: View {
     @Environment(AppModel.self) private var app
@@ -184,7 +215,7 @@ private struct FailedCard: View {
         HStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 30))
-                .foregroundStyle(.caution)
+                .foregroundStyle(.orange)
                 .frame(width: DetectionCard.contentHeight)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
@@ -214,7 +245,7 @@ private struct ProbingCard: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     if let found = progress?.found, found > 0 {
-                        Text("Scanning… \(found.formatted()) found").monospacedDigit()
+                        Text("Scanning… \(found) found").monospacedDigit()
                     } else {
                         Text("Looking at this \(classification.kindLabel)…")
                     }
@@ -243,7 +274,7 @@ private struct ListChoice: View {
         } else if let whole = app.field.isWholePlaylist {
             Picker("Download", selection: Binding(get: { whole }, set: { app.field.choose(wholePlaylist: $0) })) {
                 Text(app.field.mode == .music ? "This song" : "This video").tag(false)
-                Text(app.field.playlistCount.map { "Whole playlist (\($0.formatted()))" } ?? "Whole playlist").tag(true)
+                Text(app.field.playlistCount.map { "Whole playlist (\($0))" } ?? "Whole playlist").tag(true)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -316,8 +347,15 @@ private struct ReadyCard: View {
 
     private var kindText: String {
         guard case let .collection(collection) = result else { return classification.kindLabel }
-        let noun = classification.kind == .artistReleases ? "release" : (app.field.mode == .music ? "track" : "video")
-        return "\(classification.kindLabel) · \(Format.count(collection.entryCount, noun))"
+        let count = collection.entryCount
+        let items = if classification.kind == .artistReleases {
+            count == 1 ? localized("1 release") : localized("\(count) releases")
+        } else if app.field.mode == .music {
+            count == 1 ? localized("1 track") : localized("\(count) tracks")
+        } else {
+            count == 1 ? localized("1 video") : localized("\(count) videos")
+        }
+        return "\(classification.kindLabel) · \(items)"
     }
 }
 
@@ -391,7 +429,7 @@ struct ActionCluster: View {
     }
 
     private var folderName: String {
-        guard let folder = app.field.destinationFolder else { return "Folder" }
+        guard let folder = app.field.destinationFolder else { return localized("Folder") }
         return URL(filePath: folder).lastPathComponent
     }
 
@@ -431,7 +469,7 @@ struct EmptyStateView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func example(_ title: String, _ link: String) -> some View {
+    private func example(_ title: LocalizedStringKey, _ link: String) -> some View {
         Button(title) { app.field.text = link }
             .buttonStyle(.bordered)
             .help(link)

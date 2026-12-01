@@ -23,8 +23,8 @@ public enum ToolSourceError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .unrecognisedRelease(kind, detail): "\(kind.displayName): unexpected release link (\(detail))"
-        case let .missingChecksum(kind, asset): "\(kind.displayName): no checksum published for \(asset)"
+        case let .unrecognisedRelease(kind, detail): localized("\(kind.displayName): unexpected release link (\(detail))")
+        case let .missingChecksum(kind, asset): localized("\(kind.displayName): no checksum published for \(asset)")
         }
     }
 }

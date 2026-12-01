@@ -22,7 +22,7 @@ struct GeneralSettingsView: View {
                         Button("Open…") { SMAppService.openSystemSettingsLoginItems() }
                     }
                 }
-                if let loginProblem { Label(loginProblem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution) }
+                if let loginProblem { WarningLabel(verbatim: loginProblem) }
             }
             Section("Menu bar") {
                 Toggle("Show the icon in the menu bar", isOn: $settings.showMenuBarIcon)
@@ -35,8 +35,7 @@ struct GeneralSettingsView: View {
             Section {
                 LabeledContent("Download the link in the clipboard") { HotKeyField(hotKey: $settings.hotKey) }
                 if let hotKey = settings.hotKey, HotKeyCenter.isUsedByMacOS(hotKey) {
-                    Label("macOS uses \(hotKey.display) itself, so it won't reach \(AppInfo.name). Choose another one.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.caution)
+                    WarningLabel("macOS uses \(hotKey.display) itself, so it won't reach \(AppInfo.name). Choose another one.")
                 }
             } header: {
                 Text("Hotkey")
@@ -62,7 +61,7 @@ struct GeneralSettingsView: View {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            loginProblem = "macOS didn't accept that: \(error.localizedDescription)"
+            loginProblem = localized("macOS didn't accept that: \(error.localizedDescription)")
         }
         loginStatus = SMAppService.mainApp.status
     }
@@ -78,10 +77,10 @@ struct HotKeyField: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 6) {
-                Button(recording ? "Press keys…" : hotKey?.display ?? "Off") { recording ? stop() : start() }
+                Button(recording ? localized("Press keys…") : hotKey?.display ?? localized("Off")) { recording ? stop() : start() }
                     .monospacedDigit()
                     .accessibilityLabel("Hotkey")
-                    .accessibilityValue(hotKey?.display ?? "Off")
+                    .accessibilityValue(hotKey?.display ?? localized("Off"))
                 if hotKey != nil, !recording {
                     Button { hotKey = nil } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain)

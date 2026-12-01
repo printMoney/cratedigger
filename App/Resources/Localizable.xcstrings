@@ -1,6 +1,1265 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, file not found" : {
+
+    },
+    "%@/s" : {
+
+    },
+    "%lld Problems" : {
+
+    },
+    "%lld already there" : {
+
+    },
+    "%lld done" : {
+
+    },
+    "%lld downloads added" : {
+
+    },
+    "%lld downloads didn't finish last time." : {
+
+    },
+    "%lld failed" : {
+
+    },
+    "%lld files downloaded" : {
+
+    },
+    "%lld h %lld min left" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld h %2$lld min left"
+          }
+        }
+      }
+    },
+    "%lld links" : {
+
+    },
+    "%lld links couldn't be read" : {
+
+    },
+    "%lld links — each becomes its own download" : {
+
+    },
+    "%lld min left" : {
+
+    },
+    "%lld more" : {
+
+    },
+    "%lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld · %3$@"
+          }
+        }
+      }
+    },
+    "%lld of these were downloaded before" : {
+
+    },
+    "%lld queued" : {
+
+    },
+    "%lld releases" : {
+
+    },
+    "%lld s left" : {
+
+    },
+    "%lld skipped" : {
+
+    },
+    "%lld tracks" : {
+
+    },
+    "%lld videos" : {
+
+    },
+    "(No output yet.)" : {
+
+    },
+    "--exec runs commands on your Mac. Only use it if you know what it does." : {
+
+    },
+    "1 Problem" : {
+
+    },
+    "1 download didn't finish last time." : {
+
+    },
+    "1 file downloaded" : {
+
+    },
+    "1 release" : {
+
+    },
+    "1 track" : {
+
+    },
+    "1 video" : {
+
+    },
+    "1080p" : {
+
+    },
+    "1440p" : {
+
+    },
+    "4K" : {
+
+    },
+    "720p" : {
+
+    },
+    "A helper tool doesn't work. Open Settings ▸ Tools." : {
+
+    },
+    "ALAC (Apple)" : {
+
+    },
+    "About %@" : {
+
+    },
+    "About %@ in all" : {
+
+    },
+    "Active" : {
+
+    },
+    "Add" : {
+
+    },
+    "Add the upload date" : {
+
+    },
+    "Add the video ID, e.g. [BHcfpV8vUZU]" : {
+
+    },
+    "Added to every download, after Cratedigger's own arguments. They are split like a shell would, but never run through one." : {
+
+    },
+    "Adding…" : {
+
+    },
+    "Advanced" : {
+
+    },
+    "All set." : {
+
+    },
+    "Allow it in System Settings ▸ General ▸ Login Items." : {
+
+    },
+    "Already in the queue" : {
+
+    },
+    "Always square" : {
+
+    },
+    "Artist" : {
+
+    },
+    "Automatic" : {
+
+    },
+    "Automatic (Balanced above 50 items)" : {
+
+    },
+    "Balanced" : {
+
+    },
+    "Best available" : {
+
+    },
+    "Can't build the command" : {
+
+    },
+    "Can't download this again" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Cancel %lld downloads?" : {
+
+    },
+    "Cancel and Remove" : {
+
+    },
+    "Cancel “%@”?" : {
+
+    },
+    "Cancelled" : {
+
+    },
+    "Channel" : {
+
+    },
+    "Channel name as album for channel archives" : {
+
+    },
+    "Check for Updates" : {
+
+    },
+    "Checking" : {
+
+    },
+    "Checks once a day at launch. YouTube often breaks older yt-dlp versions." : {
+
+    },
+    "Choose" : {
+
+    },
+    "Choose a cookies.txt file (Netscape format)." : {
+
+    },
+    "Choose…" : {
+
+    },
+    "Clear" : {
+
+    },
+    "Clear the genre" : {
+
+    },
+    "Constant 320 kbps (for CDJs)" : {
+
+    },
+    "Continue" : {
+
+    },
+    "Continue %lld unfinished downloads?" : {
+
+    },
+    "Continue the unfinished download?" : {
+
+    },
+    "Cookies" : {
+
+    },
+    "Cookies let Cratedigger see what your browser account sees: age-restricted, members-only and private playlists." : {
+
+    },
+    "Copy Command" : {
+
+    },
+    "Copy Link" : {
+
+    },
+    "Copy Links" : {
+
+    },
+    "Copy Log" : {
+
+    },
+    "Copy a link from your browser first." : {
+
+    },
+    "Couldn't change the channel: %@" : {
+
+    },
+    "Couldn't check every tool:" : {
+
+    },
+    "Couldn't reach the download servers. Check your internet connection. (%@)" : {
+
+    },
+    "Couldn't read the link" : {
+
+    },
+    "Cover" : {
+
+    },
+    "Cover and tags" : {
+
+    },
+    "Cratedigger doesn't update these. If YouTube stops working, run “brew upgrade yt-dlp” in Terminal or use Cratedigger's own tools." : {
+
+    },
+    "Cratedigger isn't ready yet" : {
+
+    },
+    "Cratedigger needs four free helper tools to download and convert. They go into the app's own folder; nothing else on your Mac changes." : {
+
+    },
+    "Cratedigger needs its helper tools before it can download." : {
+
+    },
+    "Cratedigger starts with an empty list. Your files are still there. The damaged list was kept as “%@”." : {
+
+    },
+    "Cratedigger uses your Homebrew tools" : {
+
+    },
+    "Cratedigger's own tools" : {
+
+    },
+    "Date" : {
+
+    },
+    "Deno couldn't be reinstalled" : {
+
+    },
+    "Done" : {
+
+    },
+    "Download" : {
+
+    },
+    "Download Again" : {
+
+    },
+    "Download Again as" : {
+
+    },
+    "Download Anyway" : {
+
+    },
+    "Download Link in Clipboard" : {
+
+    },
+    "Download added" : {
+
+    },
+    "Download and Replace" : {
+
+    },
+    "Download as %@" : {
+
+    },
+    "Download it again?" : {
+
+    },
+    "Download the link in the clipboard" : {
+
+    },
+    "Download the link in the clipboard as %@" : {
+
+    },
+    "Download with the chosen preset (Return)" : {
+
+    },
+    "Downloaded on %@" : {
+
+    },
+    "Downloading" : {
+
+    },
+    "Downloading %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Downloading %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Downloading %lld percent" : {
+
+    },
+    "Downloading · %@" : {
+
+    },
+    "Downloads" : {
+
+    },
+    "Downloads and verifies all four tools again" : {
+
+    },
+    "Downloads and verifies the missing tools" : {
+
+    },
+    "Downloads at the same time: %lld" : {
+
+    },
+    "Downloads go into this folder (playlists and channels get a sub-folder)." : {
+
+    },
+    "Embed chapters" : {
+
+    },
+    "Enter Link" : {
+
+    },
+    "Every download" : {
+
+    },
+    "Everything is up to date." : {
+
+    },
+    "Extra yt-dlp arguments" : {
+
+    },
+    "Extras" : {
+
+    },
+    "FLAC" : {
+
+    },
+    "Failed" : {
+
+    },
+    "Failed: %@" : {
+
+    },
+    "Fast" : {
+
+    },
+    "File" : {
+
+    },
+    "File names" : {
+
+    },
+    "File not found" : {
+
+    },
+    "Files" : {
+
+    },
+    "Find in Library" : {
+
+    },
+    "Finished Today (%lld)" : {
+
+    },
+    "Finished downloads appear here." : {
+
+    },
+    "Firefox works without questions; Chrome-family browsers ask for Keychain access; Safari needs Full Disk Access for Cratedigger." : {
+
+    },
+    "First %lld" : {
+
+    },
+    "Fix Tools…" : {
+
+    },
+    "Folder" : {
+
+    },
+    "Format" : {
+
+    },
+    "From %@" : {
+
+    },
+    "From a cookies.txt file…" : {
+
+    },
+    "Full description in the comment (instead of the link)" : {
+
+    },
+    "General" : {
+
+    },
+    "Gentle (fewer bot checks)" : {
+
+    },
+    "Get the Original" : {
+
+    },
+    "Hide" : {
+
+    },
+    "Hides the finished downloads" : {
+
+    },
+    "Highest resolution" : {
+
+    },
+    "Homebrew tools" : {
+
+    },
+    "Hotkey" : {
+
+    },
+    "Include automatic subtitles" : {
+
+    },
+    "Install" : {
+
+    },
+    "Install Updates" : {
+
+    },
+    "Installed" : {
+
+    },
+    "Installed Tools" : {
+
+    },
+    "Installing" : {
+
+    },
+    "Installing the helper tools…" : {
+
+    },
+    "Installing… keep Cratedigger open." : {
+
+    },
+    "Install…" : {
+
+    },
+    "It can't repair those. Run “brew reinstall deno” in Terminal, or let Cratedigger use its own tools." : {
+
+    },
+    "It can't update those. Run “brew upgrade yt-dlp” in Terminal, or let Cratedigger use its own tools, which it keeps up to date." : {
+
+    },
+    "It was moved, renamed or deleted since the download." : {
+
+    },
+    "It was running when Cratedigger ended last time and continues where it stopped." : {
+
+    },
+    "Items" : {
+
+    },
+    "Its newest version can't handle this link yet. Try again in a day or two, or switch to the Nightly channel in Settings ▸ Tools." : {
+
+    },
+    "Keep" : {
+
+    },
+    "Keep partial files when cancelling" : {
+
+    },
+    "Keep running when the window closes" : {
+
+    },
+    "Keep the original picture" : {
+
+    },
+    "Kept partial files let Retry continue where Cancel stopped. They use disk space until the download is removed from the list." : {
+
+    },
+    "Kind" : {
+
+    },
+    "Last checked %@." : {
+
+    },
+    "Library" : {
+
+    },
+    "Link" : {
+
+    },
+    "Link in the clipboard" : {
+
+    },
+    "Longest (minutes)" : {
+
+    },
+    "Looking at %lld links…" : {
+
+    },
+    "Looking at the link…" : {
+
+    },
+    "Looking at this %@…" : {
+
+    },
+    "Looking up the latest versions…" : {
+
+    },
+    "Lossless format" : {
+
+    },
+    "MP3 quality" : {
+
+    },
+    "Made possible by" : {
+
+    },
+    "Menu bar" : {
+
+    },
+    "Mode" : {
+
+    },
+    "Move %lld files to the Trash?" : {
+
+    },
+    "Move to Trash" : {
+
+    },
+    "Move to Trash…" : {
+
+    },
+    "Move “%@” to the Trash?" : {
+
+    },
+    "Music" : {
+
+    },
+    "Music saves audio with cover and tags; Video saves the picture too" : {
+
+    },
+    "Network" : {
+
+    },
+    "Newest %lld" : {
+
+    },
+    "Nightly gets YouTube fixes sooner but is less tested" : {
+
+    },
+    "No link found" : {
+
+    },
+    "No matches" : {
+
+    },
+    "None" : {
+
+    },
+    "Not Finished" : {
+
+    },
+    "Not Now" : {
+
+    },
+    "Not enough free space" : {
+
+    },
+    "Not working" : {
+
+    },
+    "Nothing downloaded yet" : {
+
+    },
+    "Nothing is downloading." : {
+
+    },
+    "Notifications" : {
+
+    },
+    "Numbering" : {
+
+    },
+    "Numbering, cover, tags, filters, pace…" : {
+
+    },
+    "OK" : {
+
+    },
+    "Off" : {
+
+    },
+    "Oldest first (channels)" : {
+
+    },
+    "One link couldn't be read" : {
+
+    },
+    "One log for each download in the list, the same text as Show Log." : {
+
+    },
+    "One of these was downloaded before" : {
+
+    },
+    "Only what isn't in its folder's archive yet is downloaded." : {
+
+    },
+    "Open" : {
+
+    },
+    "Open %@" : {
+
+    },
+    "Open Logs Folder" : {
+
+    },
+    "Open at login" : {
+
+    },
+    "Open it to set up the helper tools." : {
+
+    },
+    "Opens the Library" : {
+
+    },
+    "Open…" : {
+
+    },
+    "Options" : {
+
+    },
+    "Original Audio" : {
+
+    },
+    "Original Video" : {
+
+    },
+    "Own template" : {
+
+    },
+    "Pace" : {
+
+    },
+    "Paste" : {
+
+    },
+    "Paste a link" : {
+
+    },
+    "Paste a link to download music or video." : {
+
+    },
+    "Paste a link — song, video, playlist, channel… or several" : {
+
+    },
+    "Paste the link from the clipboard (⌘V works too)" : {
+
+    },
+    "Pause" : {
+
+    },
+    "Pause All" : {
+
+    },
+    "Paused" : {
+
+    },
+    "Paused · %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Paused · %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Pauses between items and requests: gentler is slower but less likely to trigger YouTube's bot checks." : {
+
+    },
+    "Per download, in bytes per second: 500K, 2M …" : {
+
+    },
+    "Pick items (%@)" : {
+
+    },
+    "Playlist" : {
+
+    },
+    "Playlist order" : {
+
+    },
+    "Preset" : {
+
+    },
+    "Preset: how the download is converted and tagged" : {
+
+    },
+    "Presets, folders, file names, tags, network, tool and temporary-file choices go back to their defaults." : {
+
+    },
+    "Press keys…" : {
+
+    },
+    "Problem: %@" : {
+
+    },
+    "Processing" : {
+
+    },
+    "Proxy" : {
+
+    },
+    "Quality" : {
+
+    },
+    "Queued" : {
+
+    },
+    "Quick Look" : {
+
+    },
+    "QuickTime can't play this file" : {
+
+    },
+    "QuickTime can't play this file. Downloads the original stream next to it." : {
+
+    },
+    "Quit" : {
+
+    },
+    "Quit %@" : {
+
+    },
+    "Quit while %lld downloads are running?" : {
+
+    },
+    "Quit while a download is running?" : {
+
+    },
+    "Rate-limited by YouTube · continues %@ at Gentle pace" : {
+
+    },
+    "Reinstall" : {
+
+    },
+    "Remove %lld files?" : {
+
+    },
+    "Remove from List" : {
+
+    },
+    "Remove “%@”?" : {
+
+    },
+    "Removing from the list keeps the files where they are." : {
+
+    },
+    "Replace “%@”?" : {
+
+    },
+    "Reset" : {
+
+    },
+    "Reset All Settings…" : {
+
+    },
+    "Reset all settings?" : {
+
+    },
+    "Resume" : {
+
+    },
+    "Resume All" : {
+
+    },
+    "Retry" : {
+
+    },
+    "Retry Failed Items" : {
+
+    },
+    "Runs correctly" : {
+
+    },
+    "Scanning… %lld found" : {
+
+    },
+    "Search the Library" : {
+
+    },
+    "Select" : {
+
+    },
+    "Select All" : {
+
+    },
+    "Settings…" : {
+
+    },
+    "Shortest (minutes)" : {
+
+    },
+    "Show Earlier Downloads" : {
+
+    },
+    "Show Log" : {
+
+    },
+    "Show Progress…" : {
+
+    },
+    "Show in Finder" : {
+
+    },
+    "Show the icon in the menu bar" : {
+
+    },
+    "Shows the finished downloads" : {
+
+    },
+    "Size" : {
+
+    },
+    "Skip All" : {
+
+    },
+    "Skip Them" : {
+
+    },
+    "Some files couldn't be moved to the Trash" : {
+
+    },
+    "Song" : {
+
+    },
+    "Soon a channel archive can keep itself up to date. For now, download the channel again: only new uploads arrive." : {
+
+    },
+    "Speed limit" : {
+
+    },
+    "SponsorBlock: cut non-music parts" : {
+
+    },
+    "SponsorBlock: mark sponsor segments as chapters" : {
+
+    },
+    "Square when it's clearly square art" : {
+
+    },
+    "Standard" : {
+
+    },
+    "Start Using Cratedigger" : {
+
+    },
+    "Starts downloading when ready." : {
+
+    },
+    "Stop after" : {
+
+    },
+    "Subscriptions" : {
+
+    },
+    "Subscriptions are coming" : {
+
+    },
+    "Subtitle languages" : {
+
+    },
+    "Supported Sites" : {
+
+    },
+    "Switch the hotkey off" : {
+
+    },
+    "Tab" : {
+
+    },
+    "Tags" : {
+
+    },
+    "Takes these off the list. Files that were downloaded stay in the Library." : {
+
+    },
+    "Takes these off the list. The files stay in the Library." : {
+
+    },
+    "Temporary files" : {
+
+    },
+    "The current file stays until the new one is complete. Changes you made to its tags are lost." : {
+
+    },
+    "The download servers couldn't be reached." : {
+
+    },
+    "The exact yt-dlp command, ready for Terminal" : {
+
+    },
+    "The extra yt-dlp arguments can't be read: check the quotes." : {
+
+    },
+    "The file isn't there any more: it was moved, renamed or deleted." : {
+
+    },
+    "The helper tools aren't installed yet." : {
+
+    },
+    "The helper tools aren't ready yet" : {
+
+    },
+    "The helper tools don't work." : {
+
+    },
+    "The installation goes on" : {
+
+    },
+    "The last good list was restored. The damaged one was kept as “%@”." : {
+
+    },
+    "The link this file came from isn't known any more." : {
+
+    },
+    "The list of downloads was damaged" : {
+
+    },
+    "The new file replaces “%@” once it is complete." : {
+
+    },
+    "The original stream is kept: no quality is lost." : {
+
+    },
+    "The sound is converted into another format; a little quality is lost." : {
+
+    },
+    "The update didn't work" : {
+
+    },
+    "These arguments can't be read: check the quotes." : {
+
+    },
+    "They are taken off the list. Files that are already complete stay in the Library." : {
+
+    },
+    "They stop now. At the next launch Cratedigger offers to continue them." : {
+
+    },
+    "They were running when Cratedigger ended last time and continue where they stopped." : {
+
+    },
+    "This needs about %@; %@ are free." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This needs about %1$@; %2$@ are free."
+          }
+        }
+      }
+    },
+    "This song" : {
+
+    },
+    "This video" : {
+
+    },
+    "Tidy titles (remove “Official Video”, “HQ”…)" : {
+
+    },
+    "Title" : {
+
+    },
+    "Title contains" : {
+
+    },
+    "Title doesn't contain" : {
+
+    },
+    "Tools" : {
+
+    },
+    "Try Again" : {
+
+    },
+    "Try a channel" : {
+
+    },
+    "Try a song" : {
+
+    },
+    "Try again in Settings ▸ Tools." : {
+
+    },
+    "Try another word." : {
+
+    },
+    "Trying again %@" : {
+
+    },
+    "Unfinished downloads" : {
+
+    },
+    "Update automatically" : {
+
+    },
+    "Update available: %@." : {
+
+    },
+    "Updated %@." : {
+
+    },
+    "Updating %@…" : {
+
+    },
+    "Upload date" : {
+
+    },
+    "Uploaded on or after" : {
+
+    },
+    "Uploaded on or before" : {
+
+    },
+    "Use" : {
+
+    },
+    "Use Cratedigger's Own Tools" : {
+
+    },
+    "Use Homebrew Tools" : {
+
+    },
+    "Use Homebrew Tools…" : {
+
+    },
+    "Use the Homebrew tools?" : {
+
+    },
+    "Use yt-dlp, FFmpeg and Deno from /opt/homebrew/bin instead" : {
+
+    },
+    "Using your main Google account for very large downloads can get it flagged; a secondary account is safer." : {
+
+    },
+    "Variable, best (V0)" : {
+
+    },
+    "Video" : {
+
+    },
+    "Waiting" : {
+
+    },
+    "Welcome to Cratedigger" : {
+
+    },
+    "When a download fails" : {
+
+    },
+    "When a download finishes" : {
+
+    },
+    "Which items" : {
+
+    },
+    "Which items didn't work, and why" : {
+
+    },
+    "Which of the channel's lists to download" : {
+
+    },
+    "Whole playlist" : {
+
+    },
+    "Whole playlist (%lld)" : {
+
+    },
+    "Without the icon, open %@ again from Finder or Spotlight to see its window." : {
+
+    },
+    "Works in every app. The first time, macOS may ask whether %@ may read the clipboard." : {
+
+    },
+    "Write it like 500K or 2M (bytes per second)." : {
+
+    },
+    "Write it like http://host:port or socks5://host:port." : {
+
+    },
+    "Year from the title, e.g. “(1974)”" : {
+
+    },
+    "You can change this in Settings ▸ Tools." : {
+
+    },
+    "You can get them back from the Trash until you empty it." : {
+
+    },
+    "You can install them later from the Downloads window" : {
+
+    },
+    "Your downloads, the Library and the helper tools are not affected." : {
+
+    },
+    "about %@" : {
+
+    },
+    "all" : {
+
+    },
+    "all %lld" : {
+
+    },
+    "any" : {
+
+    },
+    "automatic" : {
+
+    },
+    "e.g. #shorts" : {
+
+    },
+    "e.g. --limit-rate 2M" : {
+
+    },
+    "e.g. en, de" : {
+
+    },
+    "e.g. live" : {
+
+    },
+    "macOS asks for permission after your first finished download." : {
+
+    },
+    "macOS didn't accept that: %@" : {
+
+    },
+    "macOS uses %@ itself, so it won't reach %@. Choose another one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "macOS uses %1$@ itself, so it won't reach %2$@. Choose another one."
+          }
+        }
+      }
+    },
+    "none" : {
+
+    },
+    "none, e.g. 2M" : {
+
+    },
+    "none, e.g. en, de" : {
+
+    },
+    "none, e.g. socks5://127.0.0.1:1080" : {
+
+    },
+    "yt-dlp is up to date" : {
+
+    },
+    "yt-dlp releases" : {
+
+    },
+    "–" : {
+
+    },
+    "“%@” isn't a link. Paste a link from YouTube, SoundCloud, Bandcamp or another site." : {
+
+    }
   },
   "version" : "1.0"
 }

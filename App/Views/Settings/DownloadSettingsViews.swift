@@ -77,7 +77,7 @@ struct MusicSettingsView: View {
 /// "en, de" as a list; counts when you leave the field.
 struct SubtitleLanguagesField: View {
     @Binding var languages: [String]
-    let prompt: String
+    let prompt: LocalizedStringKey
 
     var body: some View {
         CommitField(title: "Subtitle languages", value: Binding(
@@ -107,7 +107,7 @@ private struct TemplatePreviewRows: View {
         .textSelection(.enabled)
     }
 
-    private func row(_ title: String, _ kind: LinkKind, _ count: Int?) -> some View {
+    private func row(_ title: LocalizedStringKey, _ kind: LinkKind, _ count: Int?) -> some View {
         let numbering = EffectiveNumbering.resolve(options.numbering, kind: kind, itemCount: count, explicitNumber: nil)
         let template = FilenameTemplates.template(numbering: numbering, digits: FilenameTemplates.digits(forCount: count),
                                                   kind: kind, options: options)
@@ -167,11 +167,11 @@ struct NetworkSettingsView: View {
                 }
                 .help("Pauses between items and requests: gentler is slower but less likely to trigger YouTube's bot checks.")
                 CommitField(title: "Speed limit", value: $settings.rateLimit, prompt: "none, e.g. 2M",
-                            problem: { $0.trimmingCharacters(in: .whitespaces).isEmpty || InputCheck.rateLimit($0) != nil ? nil : "Write it like 500K or 2M (bytes per second)." },
+                            problem: { $0.trimmingCharacters(in: .whitespaces).isEmpty || InputCheck.rateLimit($0) != nil ? nil : localized("Write it like 500K or 2M (bytes per second).") },
                             normalize: { InputCheck.rateLimit($0) ?? "" })
                     .help("Per download, in bytes per second: 500K, 2M …")
                 CommitField(title: "Proxy", value: $settings.proxy, prompt: "none, e.g. socks5://127.0.0.1:1080",
-                            problem: { $0.trimmingCharacters(in: .whitespaces).isEmpty || InputCheck.proxy($0) != nil ? nil : "Write it like http://host:port or socks5://host:port." },
+                            problem: { $0.trimmingCharacters(in: .whitespaces).isEmpty || InputCheck.proxy($0) != nil ? nil : localized("Write it like http://host:port or socks5://host:port.") },
                             normalize: { InputCheck.proxy($0) ?? "" })
             }
             Section {
@@ -187,9 +187,7 @@ struct NetworkSettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Cookies let Cratedigger see what your browser account sees: age-restricted, members-only and private playlists.")
                     Text("Firefox works without questions; Chrome-family browsers ask for Keychain access; Safari needs Full Disk Access for Cratedigger.")
-                    Label("Using your main Google account for very large downloads can get it flagged; a secondary account is safer.",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.caution)
+                    WarningLabel("Using your main Google account for very large downloads can get it flagged; a secondary account is safer.")
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -215,7 +213,7 @@ struct NetworkSettingsView: View {
                 let panel = NSOpenPanel()
                 panel.canChooseFiles = true
                 panel.canChooseDirectories = false
-                panel.message = "Choose a cookies.txt file (Netscape format)."
+                panel.message = localized("Choose a cookies.txt file (Netscape format).")
                 if panel.runModal() == .OK, let url = panel.url { settings.cookies = .file(url.path) }
             }
         }
@@ -233,10 +231,10 @@ struct AdvancedSettingsView: View {
         Form {
             Section {
                 CommitField(title: "Extra yt-dlp arguments", value: $settings.extraArguments, prompt: "none", monospaced: true,
-                            problem: { (try? ShellQuote.split($0)) == nil ? "These arguments can't be read: check the quotes." : nil },
+                            problem: { (try? ShellQuote.split($0)) == nil ? localized("These arguments can't be read: check the quotes.") : nil },
                             normalize: { $0.trimmingCharacters(in: .whitespaces) })
                 if let warning {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution)
+                    WarningLabel(verbatim: warning)
                 }
             } header: {
                 Text("Every download")
@@ -277,13 +275,13 @@ struct AdvancedSettingsView: View {
         let text = settings.extraArguments.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return nil }
         guard let words = try? ShellQuote.split(text) else { return nil }
-        return ShellQuote.runsCommands(words) ? "--exec runs commands on your Mac. Only use it if you know what it does." : nil
+        return ShellQuote.runsCommands(words) ? localized("--exec runs commands on your Mac. Only use it if you know what it does.") : nil
     }
 }
 
 /// A folder setting with Choose… and the standard folder as fallback.
 struct FolderRow: View {
-    let title: String
+    let title: LocalizedStringKey
     @Binding var folder: URL?
     let standard: URL
 

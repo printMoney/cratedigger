@@ -167,8 +167,8 @@ public struct PostprocessStep: Sendable, Equatable, Decodable {
         case "EmbedSubtitle": "Embedding subtitles"
         case "SubtitlesConvertor": "Converting subtitles"
         case "MoveFiles": "Moving file"
-        case let name where name.hasPrefix("Fixup"): "Fixing up file"
-        default: postprocessor.isEmpty ? "Processing" : postprocessor
+        case let name where name.hasPrefix("Fixup"): localized("Fixing up file")
+        default: postprocessor.isEmpty ? localized("Processing") : postprocessor
         }
     }
 }

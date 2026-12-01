@@ -6,8 +6,8 @@ public enum HTTPError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .status(code, url): "HTTP \(code) from \(url.host() ?? url.absoluteString)"
-        case let .noRedirect(url): "no download link found at \(url.host() ?? url.absoluteString)"
+        case let .status(code, url): localized("HTTP \(code) from \(url.host() ?? url.absoluteString)")
+        case let .noRedirect(url): localized("no download link found at \(url.host() ?? url.absoluteString)")
         }
     }
 }

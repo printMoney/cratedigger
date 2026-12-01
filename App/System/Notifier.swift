@@ -25,8 +25,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.setNotificationCategories([
-            UNNotificationCategory(identifier: Category.finished, actions: [UNNotificationAction(identifier: Action.reveal, title: "Show in Finder", options: [.foreground])], intentIdentifiers: []),
-            UNNotificationCategory(identifier: Category.failed, actions: [UNNotificationAction(identifier: Action.retry, title: "Retry")], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Category.finished, actions: [UNNotificationAction(identifier: Action.reveal, title: localized("Show in Finder"), options: [.foreground])], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Category.failed, actions: [UNNotificationAction(identifier: Action.retry, title: localized("Retry"))], intentIdentifiers: []),
             UNNotificationCategory(identifier: Category.info, actions: [], intentIdentifiers: []),
         ])
     }

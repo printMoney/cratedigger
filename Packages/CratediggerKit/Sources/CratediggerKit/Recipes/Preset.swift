@@ -24,12 +24,12 @@ public enum OutputFormat: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .m4a: "Best for Apple — M4A"
-        case .originalAudio: "Original — best stream"
-        case .mp3: "MP3 — maximum compatibility"
-        case .lossless: "Lossless container — ALAC"
-        case .mp4: "Plays on this Mac — MP4"
-        case .originalVideo: "Original — best quality"
+        case .m4a: localized("Best for Apple — M4A")
+        case .originalAudio: localized("Original — best stream")
+        case .mp3: localized("MP3 — maximum compatibility")
+        case .lossless: localized("Lossless container — ALAC")
+        case .mp4: localized("Plays on this Mac — MP4")
+        case .originalVideo: localized("Original — best quality")
         }
     }
 

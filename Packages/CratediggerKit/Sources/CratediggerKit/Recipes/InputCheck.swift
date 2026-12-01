@@ -43,15 +43,15 @@ public enum InputCheck {
                 continue
             }
             guard rest.hasPrefix("("), let close = rest.firstIndex(of: ")") else {
-                return "A % must start a field such as %(title)s, or be written %%."
+                return localized("A % must start a field such as \("%(title)s"), or be written %%.")
             }
             let after = rest[close...].dropFirst()
             guard let conversion = after.prefixMatch(of: /[#0\-+ ]*\d*(?:\.\d+)?[diouxXeEfFgGcrsaBjhlqUDS]/) else {
-                return "A letter is missing after %\(rest[...close]): write it like %(title)s."
+                return localized("A letter is missing after \("%" + rest[...close]): write it like \("%(title)s").")
             }
             fields += 1
             rest = after[conversion.range.upperBound...]
         }
-        return fields == 0 ? "Use at least one field, such as %(title)s, or every file gets the same name." : nil
+        return fields == 0 ? localized("Use at least one field, such as \("%(title)s"), or every file gets the same name.") : nil
     }
 }

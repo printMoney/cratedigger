@@ -21,10 +21,10 @@ public enum ToolKind: String, Codable, Sendable, CaseIterable, Identifiable {
     /// One plain line for onboarding and Settings.
     public var purpose: String {
         switch self {
-        case .ytDlp: "Downloads from YouTube, Bandcamp and more."
-        case .ffmpeg: "Converts audio, adds covers and tags."
-        case .ffprobe: "Reads what is inside downloaded files."
-        case .deno: "Solves YouTube's playback challenges."
+        case .ytDlp: localized("Downloads from YouTube, Bandcamp and more.")
+        case .ffmpeg: localized("Converts audio, adds covers and tags.")
+        case .ffprobe: localized("Reads what is inside downloaded files.")
+        case .deno: localized("Solves YouTube's playback challenges.")
         }
     }
 
@@ -96,8 +96,8 @@ public enum UpdateChannel: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .stable: "Stable"
-        case .nightly: "Nightly"
+        case .stable: localized("Stable")
+        case .nightly: localized("Nightly")
         }
     }
 }

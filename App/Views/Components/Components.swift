@@ -36,20 +36,18 @@ struct Thumbnail: View {
 
 /// Job state as a small coloured capsule.
 struct StatusChip: View {
-    @Environment(\.backgroundProminence) private var prominence
     let state: DownloadJob.State
 
     var body: some View {
-        let isSelected = prominence == .increased
         Text(title)
             .font(.caption.weight(.medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(textColor))
-            .background((isSelected ? Color.white : color).opacity(0.16), in: .capsule)
+            .foregroundStyle(textColor)
+            .background(color.opacity(0.16), in: .capsule)
     }
 
-    private var title: String {
+    private var title: LocalizedStringKey {
         switch state {
         case .queued: "Queued"
         case .downloading: "Downloading"
@@ -102,7 +100,7 @@ struct KindChip: View {
     let text: String
 
     var body: some View {
-        Text(text)
+        Text(verbatim: text)
             .font(.caption.weight(.medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -112,9 +110,16 @@ struct KindChip: View {
 
 /// A warning line under a field or in a card.
 struct WarningLabel: View {
-    let text: String
+    let text: Text
+
+    init(_ text: LocalizedStringKey) { self.text = Text(text) }
+    init(verbatim text: String) { self.text = Text(verbatim: text) }
 
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution)
+        Label {
+            text.foregroundStyle(.caution)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
     }
 }

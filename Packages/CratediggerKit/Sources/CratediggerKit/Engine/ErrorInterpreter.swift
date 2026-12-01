@@ -24,48 +24,48 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
 
     public var title: String {
         switch self {
-        case .diskFull: "Disk full"
-        case .toolMissing: "Processing tool missing"
-        case .permissionDenied: "Can't save here"
-        case .nameTooLong: "File name too long"
-        case .jsRuntimeMissing: "YouTube helper missing"
-        case .botCheck: "YouTube bot check"
-        case .rateLimited: "Rate-limited"
-        case .membersOnly: "Members-only"
-        case .ageRestricted: "Age-restricted"
-        case .notYetReleased: "Not released yet"
-        case .unavailable: "Unavailable"
-        case .network: "No connection"
-        case .notFound: "Not found"
-        case .unsupportedURL: "Site not supported"
-        case .missingChannelTab: "No Videos tab"
-        case .formatUnavailable: "Quality not offered"
-        case .outdated: "yt-dlp needs an update"
-        case .other: "Download failed"
+        case .diskFull: localized("Disk full")
+        case .toolMissing: localized("Processing tool missing")
+        case .permissionDenied: localized("Can't save here")
+        case .nameTooLong: localized("File name too long")
+        case .jsRuntimeMissing: localized("YouTube helper missing")
+        case .botCheck: localized("YouTube bot check")
+        case .rateLimited: localized("Rate-limited")
+        case .membersOnly: localized("Members-only")
+        case .ageRestricted: localized("Age-restricted")
+        case .notYetReleased: localized("Not released yet")
+        case .unavailable: localized("Unavailable")
+        case .network: localized("No connection")
+        case .notFound: localized("Not found")
+        case .unsupportedURL: localized("Site not supported")
+        case .missingChannelTab: localized("No Videos tab")
+        case .formatUnavailable: localized("Quality not offered")
+        case .outdated: localized("yt-dlp needs an update")
+        case .other: localized("Download failed")
         }
     }
 
     /// One-sentence cause (SPEC §13). `.other` shows the error line itself instead.
     public var message: String {
         switch self {
-        case .diskFull: "The disk is full."
-        case .toolMissing: "A processing tool is missing."
-        case .permissionDenied: "Can't write to that folder."
-        case .nameTooLong: "The file name would be too long for this disk."
-        case .jsRuntimeMissing: "The YouTube helper (Deno) is missing or broken."
-        case .botCheck: "YouTube wants proof you're human (too many requests from this network)."
-        case .rateLimited: "YouTube is rate-limiting you."
-        case .membersOnly: "Members-only video."
-        case .ageRestricted: "Age-restricted."
-        case .notYetReleased: "Not released yet."
-        case .unavailable: "It is private, was deleted or isn't available here."
-        case .network: "Can't reach the site. Check your internet connection."
-        case .notFound: "Nothing was found at this link. It may be mistyped, private or deleted."
-        case .unsupportedURL: "yt-dlp doesn't support this site."
-        case .missingChannelTab: "This channel has no Videos tab. Automatic “Topic” channels only list albums."
-        case .formatUnavailable: "That quality isn't offered for this item."
-        case .outdated: "yt-dlp is probably outdated."
-        case .other: "The download failed."
+        case .diskFull: localized("The disk is full.")
+        case .toolMissing: localized("A processing tool is missing.")
+        case .permissionDenied: localized("Can't write to that folder.")
+        case .nameTooLong: localized("The file name would be too long for this disk.")
+        case .jsRuntimeMissing: localized("The YouTube helper (Deno) is missing or broken.")
+        case .botCheck: localized("YouTube wants proof you're human (too many requests from this network).")
+        case .rateLimited: localized("YouTube is rate-limiting you.")
+        case .membersOnly: localized("Members-only video.")
+        case .ageRestricted: localized("Age-restricted.")
+        case .notYetReleased: localized("Not released yet.")
+        case .unavailable: localized("It is private, was deleted or isn't available here.")
+        case .network: localized("Can't reach the site. Check your internet connection.")
+        case .notFound: localized("Nothing was found at this link. It may be mistyped, private or deleted.")
+        case .unsupportedURL: localized("yt-dlp doesn't support this site.")
+        case .missingChannelTab: localized("This channel has no Videos tab. Automatic “Topic” channels only list albums.")
+        case .formatUnavailable: localized("That quality isn't offered for this item.")
+        case .outdated: localized("yt-dlp is probably outdated.")
+        case .other: localized("The download failed.")
         }
     }
 
@@ -134,21 +134,21 @@ public enum ErrorAction: String, Sendable, Codable {
 
     public var buttonTitle: String? {
         switch self {
-        case .retryLaterGentleOrCookies: "Retry Gently"
-        case .pauseAndSwitchToGentle: "Pause 30 min, Then Go Gentle"
-        case .reinstallDeno: "Reinstall Deno"
-        case .updateYtDlp: "Update yt-dlp"
-        case .retryRelaxedFormat: "Retry with Best Available"
-        case .useReleasesTab: "Use the Releases Tab"
+        case .retryLaterGentleOrCookies: localized("Retry Gently")
+        case .pauseAndSwitchToGentle: localized("Pause 30 min, Then Go Gentle")
+        case .reinstallDeno: localized("Reinstall Deno")
+        case .updateYtDlp: localized("Update yt-dlp")
+        case .retryRelaxedFormat: localized("Retry with Best Available")
+        case .useReleasesTab: localized("Use the Releases Tab")
         case .skip: nil
-        case .useMemberCookies: "Use Browser Cookies…"
-        case .useBrowserCookies: "Use Browser Cookies…"
-        case .retryLater: "Retry Later"
-        case .reinstallTools: "Reinstall Tools"
-        case .openStorageSettings: "Open Storage Settings"
-        case .chooseAnotherFolder: "Choose Another Folder…"
-        case .retry: "Retry"
-        case .copyLog: "Copy Log"
+        case .useMemberCookies: localized("Use Browser Cookies…")
+        case .useBrowserCookies: localized("Use Browser Cookies…")
+        case .retryLater: localized("Retry Later")
+        case .reinstallTools: localized("Reinstall Tools")
+        case .openStorageSettings: localized("Open Storage Settings")
+        case .chooseAnotherFolder: localized("Choose Another Folder…")
+        case .retry: localized("Retry")
+        case .copyLog: localized("Copy Log")
         case .none: nil
         }
     }
@@ -156,12 +156,12 @@ public enum ErrorAction: String, Sendable, Codable {
     /// Longer hint under the button where the table gives one.
     public var hint: String? {
         switch self {
-        case .retryLaterGentleOrCookies: "Retry later with Gentle pace, or turn on browser cookies."
-        case .pauseAndSwitchToGentle: "The job pauses for 30 minutes and continues at Gentle pace."
-        case .retryRelaxedFormat: "Retries once with the best format the site offers."
-        case .useReleasesTab: "Downloads the artist's albums and singles instead, one folder per release."
-        case .useMemberCookies: "Needs cookies from an account with a membership."
-        case .retryLater: "Subscriptions try again later automatically."
+        case .retryLaterGentleOrCookies: localized("Retry later with Gentle pace, or turn on browser cookies.")
+        case .pauseAndSwitchToGentle: localized("The job pauses for 30 minutes and continues at Gentle pace.")
+        case .retryRelaxedFormat: localized("Retries once with the best format the site offers.")
+        case .useReleasesTab: localized("Downloads the artist's albums and singles instead, one folder per release.")
+        case .useMemberCookies: localized("Needs cookies from an account with a membership.")
+        case .retryLater: localized("Subscriptions try again later automatically.")
         default: nil
         }
     }
@@ -176,13 +176,16 @@ public struct Diagnosis: Sendable, Equatable, Codable {
     public var extractor: String?
     public var itemID: String?
 
-    public var title: String { missingTab.map { "No \($0) tab" } ?? kind.title }
+    public var title: String { missingTab.map { localized("No \($0) tab") } ?? kind.title }
     public var action: ErrorAction { missingTab == nil ? kind.action : .none }
     public var countsAsSkipped: Bool { kind.countsAsSkipped }
 
+    /// One of Cratedigger's own messages.
+    static func own(_ message: String, kind: ErrorKind = .other) -> Diagnosis { Diagnosis(kind: kind, line: "ERROR: " + message) }
+
     /// One sentence for the user. Unknown errors show yt-dlp's own words.
     public var message: String {
-        if let missingTab { return "This channel has no \(missingTab) tab. Pick another one." }
+        if let missingTab { return localized("This channel has no \(missingTab) tab. Pick another one.") }
         return kind == .other ? LogLine(line).message : kind.message
     }
 

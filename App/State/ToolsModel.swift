@@ -123,7 +123,7 @@ final class ToolsModel {
                 }
             }
         } catch {
-            installError = "Couldn't reach the download servers. Check your internet connection. (\(error))"
+            installError = localized("Couldn't reach the download servers. Check your internet connection. (\("\(error)"))")
         }
     }
 
@@ -156,10 +156,10 @@ final class ToolsModel {
     func installPendingUpdates() async {
         let kinds = pendingUpdates.map(\.kind)
         guard !kinds.isEmpty else { return }
-        updateMessage = "Updating \(names(pendingUpdates))…"
+        updateMessage = localized("Updating \(names(pendingUpdates))…")
         await install(kinds)
         if installError == nil {
-            updateMessage = "Updated \(names(pendingUpdates))."
+            updateMessage = localized("Updated \(names(pendingUpdates)).")
             pendingUpdates = []
             if !lastCheckHadFailures { try? await manager.recordUpdateCheck() }
             lastUpdateCheck = await manager.manifest().lastUpdateCheck
@@ -192,7 +192,7 @@ final class ToolsModel {
         if !pendingUpdates.isEmpty { await installPendingUpdates() }
         if let installError { return .failed(installError) }
         if statuses.map(\.version) != before { return .updated }
-        return lastCheckHadFailures ? .failed(updateMessage ?? "The download servers couldn't be reached.") : .nothingNewer
+        return lastCheckHadFailures ? .failed(updateMessage ?? localized("The download servers couldn't be reached.")) : .nothingNewer
     }
 
     /// Reinstalls some tools. false: it didn't work (a message says why).
@@ -241,14 +241,14 @@ final class ToolsModel {
         if check.updates.isEmpty {
             if problems.isEmpty {
                 try? await manager.recordUpdateCheck()
-                updateMessage = force ? "Everything is up to date." : nil
+                updateMessage = force ? localized("Everything is up to date.") : nil
             } else {
-                updateMessage = "Couldn't check every tool:\n\(problems)"
+                updateMessage = localized("Couldn't check every tool:") + "\n" + problems
             }
         } else if autoUpdate {
             await installPendingUpdates()
         } else {
-            updateMessage = "Update available: \(names(check.updates))."
+            updateMessage = localized("Update available: \(names(check.updates)).")
             if problems.isEmpty { try? await manager.recordUpdateCheck() }
         }
         lastUpdateCheck = await manager.manifest().lastUpdateCheck
@@ -260,7 +260,7 @@ final class ToolsModel {
             self.channel = channel
             await checkForUpdates(force: true)
         } catch {
-            updateMessage = "Couldn't change the channel: \(error)"
+            updateMessage = localized("Couldn't change the channel: \("\(error)")")
         }
     }
 

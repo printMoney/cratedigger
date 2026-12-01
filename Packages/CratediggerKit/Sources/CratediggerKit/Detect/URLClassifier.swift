@@ -21,7 +21,7 @@ public enum Site: String, Codable, Sendable, CaseIterable {
         case .reddit: "Reddit"
         case .dailymotion: "Dailymotion"
         case .bilibili: "Bilibili"
-        case .other: "Web"
+        case .other: localized("Web")
         }
     }
 
@@ -73,12 +73,12 @@ public enum ChannelTab: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .videos: "Videos"
-        case .releases: "Releases"
-        case .shorts: "Shorts"
-        case .streams: "Live"
-        case .playlists: "Playlists"
-        case .podcasts: "Podcasts"
+        case .videos: localized("Videos")
+        case .releases: localized("Releases")
+        case .shorts: localized("Shorts")
+        case .streams: localized("Live")
+        case .playlists: localized("Playlists")
+        case .podcasts: localized("Podcasts")
         }
     }
 }
@@ -108,13 +108,13 @@ public struct Classification: Equatable, Sendable {
         let site = site.displayName
         switch kind {
         case .single:
-            return site.contains("YouTube") ? "\(site) video" : "\(site) track"
-        case .playlist: return listKind == .mix ? "\(site) mix" : "\(site) playlist"
-        case .album: return "\(site) album"
-        case .channel: return "\(site) channel"
-        case .artistReleases: return "\(site) releases"
-        case .search: return "YouTube search"
-        case .unknown: return "\(site) link"
+            return site.contains("YouTube") ? localized("\(site) video") : localized("\(site) track")
+        case .playlist: return listKind == .mix ? localized("\(site) mix") : localized("\(site) playlist")
+        case .album: return localized("\(site) album")
+        case .channel: return localized("\(site) channel")
+        case .artistReleases: return localized("\(site) releases")
+        case .search: return localized("YouTube search")
+        case .unknown: return localized("\(site) link")
         }
     }
 }

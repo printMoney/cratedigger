@@ -1,0 +1,468 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ album" : {
+
+    },
+    "%@ channel" : {
+
+    },
+    "%@ doesn't start on this Mac (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ doesn't start on this Mac (%2$@)."
+          }
+        }
+      }
+    },
+    "%@ is already being installed." : {
+
+    },
+    "%@ link" : {
+
+    },
+    "%@ mix" : {
+
+    },
+    "%@ playlist" : {
+
+    },
+    "%@ releases" : {
+
+    },
+    "%@ track" : {
+
+    },
+    "%@ video" : {
+
+    },
+    "%@: couldn't unpack the download (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: couldn't unpack the download (%2$@)."
+          }
+        }
+      }
+    },
+    "%@: no checksum published for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: no checksum published for %2$@"
+          }
+        }
+      }
+    },
+    "%@: the download didn't contain the program." : {
+
+    },
+    "%@: the download didn't match its published checksum, so it wasn't installed." : {
+
+    },
+    "%@: unexpected release link (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: unexpected release link (%2$@)"
+          }
+        }
+      }
+    },
+    "%lld downloading" : {
+
+    },
+    "%lld failed" : {
+
+    },
+    "%lld files downloaded" : {
+
+    },
+    "%lld paused" : {
+
+    },
+    "%lld queued" : {
+
+    },
+    "1 file downloaded" : {
+
+    },
+    "A %% must start a field such as %@, or be written %%%%." : {
+
+    },
+    "A letter is missing after %@: write it like %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A letter is missing after %1$@: write it like %2$@."
+          }
+        }
+      }
+    },
+    "A processing tool is missing." : {
+
+    },
+    "Add ⌥ or ⌃: ⌘ shortcuts belong to the app in front." : {
+
+    },
+    "Age-restricted" : {
+
+    },
+    "Age-restricted." : {
+
+    },
+    "Best for Apple — M4A" : {
+
+    },
+    "Can't reach the site. Check your internet connection." : {
+
+    },
+    "Can't save here" : {
+
+    },
+    "Can't write to that folder." : {
+
+    },
+    "Choose Another Folder…" : {
+
+    },
+    "Converted" : {
+
+    },
+    "Converted · %@ → %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Converted · %1$@ → %2$@"
+          }
+        }
+      }
+    },
+    "Converts audio, adds covers and tags." : {
+
+    },
+    "Copy Log" : {
+
+    },
+    "Couldn't download “%@”" : {
+
+    },
+    "Cratedigger then uses yt-dlp, FFmpeg and Deno from Homebrew and doesn't update them." : {
+
+    },
+    "Disk full" : {
+
+    },
+    "Download failed" : {
+
+    },
+    "Downloaded" : {
+
+    },
+    "Downloads from YouTube, Bandcamp and more." : {
+
+    },
+    "Downloads the artist's albums and singles instead, one folder per release." : {
+
+    },
+    "File name too long" : {
+
+    },
+    "Fixing up file" : {
+
+    },
+    "HTTP %lld from %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "HTTP %1$lld from %2$@"
+          }
+        }
+      }
+    },
+    "Homebrew's yt-dlp (%@) is older than the newest one (%@), so YouTube may not work until you run “brew upgrade yt-dlp” in Terminal." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Homebrew's yt-dlp (%1$@) is older than the newest one (%2$@), so YouTube may not work until you run “brew upgrade yt-dlp” in Terminal."
+          }
+        }
+      }
+    },
+    "It is private, was deleted or isn't available here." : {
+
+    },
+    "Live" : {
+
+    },
+    "Lossless container — ALAC" : {
+
+    },
+    "MP3 — maximum compatibility" : {
+
+    },
+    "Members-only" : {
+
+    },
+    "Members-only video." : {
+
+    },
+    "Music" : {
+
+    },
+    "Needs cookies from an account with a membership." : {
+
+    },
+    "Nightly" : {
+
+    },
+    "No %@ tab" : {
+
+    },
+    "No Videos tab" : {
+
+    },
+    "No connection" : {
+
+    },
+    "No further loss · %@" : {
+
+    },
+    "No re-encode" : {
+
+    },
+    "Not found" : {
+
+    },
+    "Not released yet" : {
+
+    },
+    "Not released yet." : {
+
+    },
+    "Nothing to download: nothing on this page matches." : {
+
+    },
+    "Nothing to download: this list is empty." : {
+
+    },
+    "Nothing to download: this page doesn't offer this item any more." : {
+
+    },
+    "Nothing was downloaded." : {
+
+    },
+    "Nothing was found at this link. It may be mistyped, private or deleted." : {
+
+    },
+    "Only http(s) links can be downloaded." : {
+
+    },
+    "Open Cratedigger to see why." : {
+
+    },
+    "Open Storage Settings" : {
+
+    },
+    "Original — best quality" : {
+
+    },
+    "Original — best stream" : {
+
+    },
+    "Pause 30 min, Then Go Gentle" : {
+
+    },
+    "Playlists" : {
+
+    },
+    "Plays on this Mac — MP4" : {
+
+    },
+    "Podcasts" : {
+
+    },
+    "Processing" : {
+
+    },
+    "Processing tool missing" : {
+
+    },
+    "Quality not offered" : {
+
+    },
+    "Rate-limited" : {
+
+    },
+    "Reads what is inside downloaded files." : {
+
+    },
+    "Reinstall Deno" : {
+
+    },
+    "Reinstall Tools" : {
+
+    },
+    "Releases" : {
+
+    },
+    "Retries once with the best format the site offers." : {
+
+    },
+    "Retry" : {
+
+    },
+    "Retry Gently" : {
+
+    },
+    "Retry Later" : {
+
+    },
+    "Retry later with Gentle pace, or turn on browser cookies." : {
+
+    },
+    "Retry with Best Available" : {
+
+    },
+    "Shorts" : {
+
+    },
+    "Site not supported" : {
+
+    },
+    "Solves YouTube's playback challenges." : {
+
+    },
+    "Stable" : {
+
+    },
+    "Starting" : {
+
+    },
+    "Subscriptions try again later automatically." : {
+
+    },
+    "That quality isn't offered for this item." : {
+
+    },
+    "The YouTube helper (Deno) is missing or broken." : {
+
+    },
+    "The disk is full." : {
+
+    },
+    "The download failed." : {
+
+    },
+    "The extra yt-dlp arguments can't be read (check the quotes)." : {
+
+    },
+    "The file name would be too long for this disk." : {
+
+    },
+    "The job pauses for 30 minutes and continues at Gentle pace." : {
+
+    },
+    "This channel has no %@ tab. Pick another one." : {
+
+    },
+    "This channel has no Videos tab. Automatic “Topic” channels only list albums." : {
+
+    },
+    "Unavailable" : {
+
+    },
+    "Untitled" : {
+
+    },
+    "Up to date: nothing new." : {
+
+    },
+    "Update yt-dlp" : {
+
+    },
+    "Use Browser Cookies…" : {
+
+    },
+    "Use at least one field, such as %@, or every file gets the same name." : {
+
+    },
+    "Use the Releases Tab" : {
+
+    },
+    "Use ⌘, ⌥ or ⌃ with another key." : {
+
+    },
+    "Video" : {
+
+    },
+    "Videos" : {
+
+    },
+    "Web" : {
+
+    },
+    "YouTube bot check" : {
+
+    },
+    "YouTube helper missing" : {
+
+    },
+    "YouTube is rate-limiting you." : {
+
+    },
+    "YouTube search" : {
+
+    },
+    "YouTube wants proof you're human (too many requests from this network)." : {
+
+    },
+    "no download link found at %@" : {
+
+    },
+    "yt-dlp could not start: %@" : {
+
+    },
+    "yt-dlp couldn't read this link." : {
+
+    },
+    "yt-dlp doesn't support this site." : {
+
+    },
+    "yt-dlp is probably outdated." : {
+
+    },
+    "yt-dlp needs an update" : {
+
+    },
+    "yt-dlp stopped unexpectedly. Try again; if it keeps happening, the log says more." : {
+
+    },
+    "yt-dlp's answer couldn't be read." : {
+
+    },
+    "“%@” already belongs to “%@”. Turn on “Add the video ID” to keep both." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” already belongs to “%2$@”. Turn on “Add the video ID” to keep both."
+          }
+        }
+      }
+    },
+    "“%@” stopped early" : {
+
+    }
+  },
+  "version" : "1.0"
+}

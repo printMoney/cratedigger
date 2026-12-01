@@ -236,7 +236,7 @@ public final class SmartField {
 
     static func diagnosis(of error: any Error) -> Diagnosis {
         if case let ProbeError.failed(diagnosis?) = error { return diagnosis }
-        return Diagnosis(kind: .other, line: "ERROR: yt-dlp couldn't read this link.")
+        return .own(localized("yt-dlp couldn't read this link."))
     }
 
     // MARK: - Choices

@@ -120,10 +120,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func confirmQuit(_ active: Int) -> Bool {
         if DemoOptions.confirmsQuit { return true }
         let alert = NSAlert()
-        alert.messageText = active == 1 ? "Quit while a download is running?" : "Quit while \(active) downloads are running?"
-        alert.informativeText = "They stop now. At the next launch Cratedigger offers to continue them."
-        alert.addButton(withTitle: "Quit")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = active == 1 ? localized("Quit while a download is running?") : localized("Quit while \(active) downloads are running?")
+        alert.informativeText = localized("They stop now. At the next launch Cratedigger offers to continue them.")
+        alert.addButton(withTitle: localized("Quit"))
+        alert.addButton(withTitle: localized("Cancel"))
         alert.window.preventsApplicationTerminationWhenModal = false // logging out while it is open
         NSApp.activate()
         return alert.runModal() == .alertFirstButtonReturn

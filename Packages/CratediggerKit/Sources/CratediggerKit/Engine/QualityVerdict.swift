@@ -17,15 +17,15 @@ public enum QualityVerdict: Sendable, Equatable {
     public var badge: String? {
         switch self {
         case let .noReencode(codec, kbps):
-            var text = "No re-encode"
+            var text = localized("No re-encode")
             if let codec { text += " · \(codec)" }
             if let kbps, codec != nil { text += " \(kbps) kbps" }
             return text
         case let .converted(from, to):
-            guard let from, let to else { return "Converted" }
-            return "Converted · \(from) → \(to)"
+            guard let from, let to else { return localized("Converted") }
+            return localized("Converted · \(from) → \(to)")
         case let .lossless(codec):
-            return "No further loss · \(codec)"
+            return localized("No further loss · \(codec)")
         case .unknown:
             return nil
         }

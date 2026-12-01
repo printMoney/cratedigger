@@ -21,9 +21,9 @@ struct ErrorActionButton: View {
 /// A text field whose value counts when you press Return or leave it, and only if it makes
 /// sense: half-typed values never reach a download.
 struct CommitField: View {
-    let title: String
+    let title: LocalizedStringKey
     @Binding var value: String
-    var prompt: String
+    var prompt: LocalizedStringKey
     var monospaced = false
     var problem: (String) -> String? = { _ in nil }
     var normalize: (String) -> String = { $0 }
@@ -43,9 +43,7 @@ struct CommitField: View {
                     .onSubmit(commit)
             }
             if let problem = problem(draft) {
-                Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
-                    .foregroundStyle(.caution)
+                WarningLabel(verbatim: problem).font(.callout)
             }
         }
         .onAppear { draft = value }

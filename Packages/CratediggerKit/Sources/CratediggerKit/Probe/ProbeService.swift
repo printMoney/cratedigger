@@ -64,7 +64,7 @@ public actor ProbeService {
         let parsed = try ProbeParser.parse(Data(result.output.utf8))
         if case let .collection(collection) = parsed, collection.entryCount == 0, collection.entries.isEmpty {
             // yt-dlp answers an empty list (e.g. a "Topic" channel's uploads) without an error.
-            throw ProbeError.failed(Diagnosis(kind: .other, line: "ERROR: Nothing to download: this list is empty."))
+            throw ProbeError.failed(.own(localized("Nothing to download: this list is empty.")))
         }
         cache[key] = (now(), parsed)
         if case .item = parsed { remember(result.output, for: url.absoluteString) }
@@ -88,7 +88,7 @@ public actor ProbeService {
         let entries = try await scan(url) { state.found($0) }
         guard !entries.isEmpty else {
             // yt-dlp answers an empty list (e.g. a "Topic" channel's uploads) without an error.
-            throw ProbeError.failed(Diagnosis(kind: .other, line: "ERROR: Nothing to download: this list is empty."))
+            throw ProbeError.failed(.own(localized("Nothing to download: this list is empty.")))
         }
         var list: ProbeCollection
         if let head = await head {

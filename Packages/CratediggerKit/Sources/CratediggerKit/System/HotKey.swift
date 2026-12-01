@@ -49,8 +49,8 @@ public struct HotKey: Codable, Sendable, Hashable {
     /// any more. Plain ⌘ combinations belong to the app in front (⌘C, ⌘Q …).
     public var problem: String? {
         if Self.functionKeys.contains(keyCode) { return nil }
-        if modifiers.isDisjoint(with: [.control, .option, .command]) { return "Use ⌘, ⌥ or ⌃ with another key." }
-        if modifiers == .command || modifiers == [.command, .shift] { return "Add ⌥ or ⌃: ⌘ shortcuts belong to the app in front." }
+        if modifiers.isDisjoint(with: [.control, .option, .command]) { return localized("Use ⌘, ⌥ or ⌃ with another key.") }
+        if modifiers == .command || modifiers == [.command, .shift] { return localized("Add ⌥ or ⌃: ⌘ shortcuts belong to the app in front.") }
         return nil
     }
 

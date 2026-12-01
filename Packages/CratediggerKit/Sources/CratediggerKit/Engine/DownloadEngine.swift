@@ -519,7 +519,7 @@ public actor DownloadEngine {
         job.state = .downloading
         job.startedAt = job.startedAt ?? now()
         job.resumeAt = nil
-        job.activity = "Starting"
+        job.activity = localized("Starting")
         store(job, force: true)
         keepAwake.begin()
         Task { await self.execute(id, handle: handle) }
@@ -551,10 +551,10 @@ public actor DownloadEngine {
             job.arguments = ArgumentBuilder.redacted(arguments)
         } catch {
             let reason = error == .invalidExtraArguments
-                ? "ERROR: The extra yt-dlp arguments can't be read (check the quotes)."
-                : "ERROR: Only http(s) links can be downloaded."
+                ? localized("The extra yt-dlp arguments can't be read (check the quotes).")
+                : localized("Only http(s) links can be downloaded.")
             jobs[id] = job
-            finish(id, exit: nil, launchFailure: Diagnosis(kind: .other, line: reason))
+            finish(id, exit: nil, launchFailure: .own(reason))
             return
         }
         try? FileManager.default.createDirectory(atPath: job.request.destinationFolder, withIntermediateDirectories: true)
@@ -582,7 +582,7 @@ public actor DownloadEngine {
         } catch {
             sink.finish()
             await consumer.value
-            finish(id, exit: nil, launchFailure: Diagnosis(kind: .toolMissing, line: "ERROR: yt-dlp could not start: \(error.localizedDescription)"))
+            finish(id, exit: nil, launchFailure: .own(localized("yt-dlp could not start: \(error.localizedDescription)"), kind: .toolMissing))
             return
         }
         sink.finish()
@@ -696,8 +696,8 @@ public actor DownloadEngine {
             if !Placement.applies(to: job.request), !sawProgress.contains(id), let itemID = done.id,
                let owner = otherOwner(of: filepath, than: itemID, format: job.request.format) {
                 // yt-dlp found a file with this name and kept it: nothing new was downloaded.
-                job.failures.append(ItemFailure(itemID: itemID, diagnosis: Diagnosis(
-                    kind: .other, line: "ERROR: “\(URL(filePath: filepath).lastPathComponent)” already belongs to “\(owner)”. Turn on “Add the video ID” to keep both.")))
+                job.failures.append(ItemFailure(itemID: itemID, diagnosis: .own(
+                    localized("“\(URL(filePath: filepath).lastPathComponent)” already belongs to “\(owner)”. Turn on “Add the video ID” to keep both."))))
                 important = true
                 break
             }
@@ -856,12 +856,12 @@ public actor DownloadEngine {
                job.expectedEntryIDs?.isEmpty ?? true {
                 // yt-dlp ends "successfully" on an empty list (e.g. a "Topic" channel's uploads).
                 job.state = .failed
-                job.diagnosis = Diagnosis(kind: .other, line: "ERROR: Nothing to download: this list is empty.")
+                job.diagnosis = .own(localized("Nothing to download: this list is empty."))
             } else if !job.request.usesArchive, !sawItems.contains(id), job.finished.isEmpty, job.skipped == 0, job.failures.isEmpty {
                 job.state = .failed
-                job.diagnosis = Diagnosis(kind: .other, line: job.request.onlyID == nil
-                    ? "ERROR: Nothing to download: nothing on this page matches."
-                    : "ERROR: Nothing to download: this page doesn't offer this item any more.")
+                job.diagnosis = .own(job.request.onlyID == nil
+                    ? localized("Nothing to download: nothing on this page matches.")
+                    : localized("Nothing to download: this page doesn't offer this item any more."))
             } else {
                 job.state = .done
                 job.diagnosis = job.failures.isEmpty ? nil : ErrorInterpreter.diagnose(lines: lines)
@@ -875,7 +875,7 @@ public actor DownloadEngine {
             let reason = crash.flatMap { $0.kind == .other ? nil : $0 } ?? ErrorInterpreter.diagnose(lines: lines)
             let isCause = reason.map { $0.kind.stopsEverything || $0.kind == .nameTooLong } ?? false
             let diagnosis = !stopped || isCause ? reason
-                : Diagnosis(kind: .other, line: "ERROR: yt-dlp stopped unexpectedly. Try again; if it keeps happening, the log says more.")
+                : .own(localized("yt-dlp stopped unexpectedly. Try again; if it keeps happening, the log says more."))
             job.diagnosis = diagnosis
             let onlySkips = errors.allSatisfy { ErrorInterpreter.diagnose(line: $0)?.countsAsSkipped == true }
             if !stopped, isList, reachedEnd, onlySkips {
