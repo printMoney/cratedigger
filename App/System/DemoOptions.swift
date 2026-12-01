@@ -39,8 +39,7 @@ enum DemoOptions {
     }
 
     static func applyLaunchState(to app: AppModel) {
-        // Screenshots look like real use only when the window is active.
-        if arguments.contains(where: { $0.hasPrefix("--demo-") }) { NSApplication.shared.activate() }
+        if arguments.contains(where: { $0.hasPrefix("--demo-") }) { lookActive() }
         if let look = value(after: "--demo-appearance") { NSApp.appearance = NSAppearance(named: look == "light" ? .aqua : .darkAqua) }
         if let tab = value(after: "--demo-tab").flatMap(SidebarItem.init(rawValue:)) { app.selection = tab }
         if arguments.contains("--demo-panel") { showPanel(app) }
@@ -61,6 +60,30 @@ enum DemoOptions {
             app.field.download()
         }
     }
+
+    /// Screenshots look like real use only when the window looks active. Nobody loses the
+    /// keyboard to one: the windows only believe they are in front.
+    private static func lookActive() {
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        func override(_ type: AnyClass, _ name: String) {
+            guard let method = class_getInstanceMethod(type, NSSelectorFromString(name)) else { return }
+            method_setImplementation(method, imp_implementationWithBlock(yes))
+        }
+        override(NSApplication.self, "isActive")
+        for name in ["isKeyWindow", "isMainWindow", "hasKeyAppearance", "hasMainAppearance", "_hasActiveAppearance"] { override(NSWindow.self, name) }
+        Task {
+            for _ in 0..<5 {
+                for window in NSApp.windows where window.isVisible {
+                    NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+                    NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: window)
+                    window.contentView?.superview?.needsDisplay = true
+                }
+                NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+                try? await Task.sleep(for: .milliseconds(700))
+            }
+        }
+    }
+
     private static func showPanel(_ app: AppModel) {
         let view = MenuBarPanel().environment(app).environment(app.tools).environment(app.settings)
             .background(.regularMaterial, in: .rect(cornerRadius: 16))

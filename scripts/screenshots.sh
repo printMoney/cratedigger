@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Takes the SPEC §16 screenshots of the Debug app into docs/screenshots/: main window
-# empty, a channel detected, the queue running, the resume question, the menu bar panel, the Library, Settings
-# (General, Music, Network, Advanced).
+# empty, a channel detected (dark and light), the queue running, the resume question, the menu bar
+# panel, the Library, Settings (General, Music, Network, Advanced).
 # Real network (probe and a 3-track download) inside build/home-shots, never the user's
 # own folders. Only our own windows are captured (build/bin/winid + screencapture -l).
 #   scripts/screenshots.sh                         all of them
@@ -64,14 +64,17 @@ shoot() { # name, seconds to wait, window title, app arguments…
   pkill -f "$SHOTS_HOME" 2>/dev/null || true # a yt-dlp still running for this home
 }
 
-shoot main-empty 3 "Downloads"
-shoot channel-detected 15 "Downloads" --demo-paste "$CHANNEL" --demo-mode music
-shoot queue-running 16 "Downloads" --demo-paste "$CHANNEL" --demo-mode music --demo-max 3 --demo-download
-shoot resume-offer 4 "Downloads" # what the queue shot interrupted
-shoot library 4 "Library" --demo-tab library # the files the queue shot finished
-shoot menu-bar-panel 16 "Menu Bar Panel" --demo-paste "$CHANNEL" --demo-mode music --demo-max 3 --demo-download --demo-panel --demo-clipboard-link
-shoot settings 4 "Music" --demo-settings-tab music
-shoot settings-general 4 "General" --demo-settings-tab general
-shoot settings-network 4 "Network" --demo-settings-tab network
-shoot settings-advanced 4 "Advanced" --demo-settings-tab advanced
+DARK=(--demo-appearance dark)
+LIGHT=(--demo-appearance light)
+shoot main-empty 4 "Downloads" "${DARK[@]}"
+shoot channel-detected 15 "Downloads" "${DARK[@]}" --demo-paste "$CHANNEL" --demo-mode music
+shoot channel-detected-light 15 "Downloads" "${LIGHT[@]}" --demo-paste "$CHANNEL" --demo-mode music
+shoot queue-running 16 "Downloads" "${DARK[@]}" --demo-paste "$CHANNEL" --demo-mode music --demo-max 3 --demo-download
+shoot resume-offer 4 "Downloads" "${DARK[@]}" # what the queue shot interrupted
+shoot library 4 "Library" "${DARK[@]}" --demo-tab library # the files the queue shot finished
+shoot menu-bar-panel 16 "Menu Bar Panel" "${DARK[@]}" --demo-paste "$CHANNEL" --demo-mode music --demo-max 3 --demo-download --demo-panel --demo-clipboard-link
+shoot settings 4 "Music" "${DARK[@]}" --demo-settings-tab music
+shoot settings-general 4 "General" "${DARK[@]}" --demo-settings-tab general
+shoot settings-network 4 "Network" "${DARK[@]}" --demo-settings-tab network
+shoot settings-advanced 4 "Advanced" "${DARK[@]}" --demo-settings-tab advanced
 say "SCREENSHOTS OK"

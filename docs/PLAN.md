@@ -200,12 +200,22 @@ Tests in `ReviewM5Tests.swift`; smoke scenario 7 and two checks in scenario 4 ar
 - [x] Found on the way: names too long for the disk stopped a whole list (yt-dlp crashes on the cover) → tried again with shorter names
 
 ### M6 Polish — proof: before/after screenshots
-- [ ] Liquid Glass review (glass only on floating controls, no glass on content or glass-on-glass)
-- [ ] Accessibility: VoiceOver labels, keyboard navigation, `.help()` tooltips
-- [ ] Empty and error states; no layout jumps
-- [ ] Performance: idle CPU ≈ 0 %, memory < 150 MB with 1,000 history items
-- [ ] String Catalog (English, German-ready); app icon
-- Evidence:
+- [x] Liquid Glass review (glass only on floating controls, no glass on content or glass-on-glass)
+- [x] Accessibility: VoiceOver labels, keyboard navigation, `.help()` tooltips
+- [x] Empty and error states; no layout jumps
+- [x] Performance: idle CPU ≈ 0 %, memory < 150 MB with 1,000 history items
+- [x] String Catalog (English, German-ready); app icon
+- Evidence (2026-12-01):
+  - Before/after: `docs/screenshots/m6-before-after.png` (the "before" windows are inactive); every docs screenshot retaken, light version added. Reviewed against §14 in light and dark, active and inactive.
+  - Glass: the link field and the buttons are one `GlassEffectContainer` floating over the queue (`safeAreaBar`, hard edge effect); Paste (its own glass button, no longer glass on glass) morphs into Download by `glassEffectID` (checked frame by frame); card on regular material.
+  - No jumps: card height the same while looking, known and failed; queue rows reserve space for their buttons; measured gap between controls and first row constant over 16 paste/clear rounds and 8 launches.
+  - VoiceOver: every window listed through the Accessibility API inside the app, 0 unnamed controls (except the system's search field); queue rows read title and status and offer Pause, Resume, Retry, Cancel, Show in Finder, Show Log as actions; detection results are announced.
+  - Keyboard: Tab → queue, arrows, ⇧-select, ⌫, Space, ⌘L, ⌘F, ⌘1–3, Download menu with shortcuts (driven by key events). Contrast: orange and green text mixed with the text colour.
+  - Performance (Release, 1,000 history items): 0–0.1 % CPU idle, 48–61 MB footprint; Debug while downloading 4 % (was 18 %: the list is saved only when something worth keeping changed, unchanged jobs aren't encoded again, the Library is cached, logs stay on disk).
+  - String Catalogs: 401 texts (app), 133 (kit), `scripts/strings.sh`; checked with doubled texts (`-NSDoubleLocalizedStrings YES`): nothing untranslated, layouts hold.
+  - App icon: `App/Resources/AppIcon.icon` (Icon Composer document; record, crate, arrow), rendered with `ictool` for Default, Dark, Tinted, Clear and down to 16 px; also in the Dock progress tile, About and the welcome screen.
+  - Also: the window remembers its frame, Library marks missing files, About credits, Help ▸ Supported Sites.
+  - 300 tests, Release build 0/0, smoke 37/37.
 
 ### M7 Docs & release — proof: repo + release (after the user's OK)
 - [ ] README (features, screenshots, install, "Open Anyway", build from source, credits, legal note)

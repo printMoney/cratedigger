@@ -31,8 +31,10 @@ private final class DockProgressView: NSView {
     var fraction = 0.0
 
     override func draw(_ dirtyRect: NSRect) {
-        NSApp.applicationIconImage.draw(in: bounds)
-        let bar = NSRect(x: bounds.width * 0.1, y: bounds.height * 0.08, width: bounds.width * 0.8, height: bounds.height * 0.1)
+        // (applicationIconImage can be a placeholder until macOS has noticed a new version.)
+        (NSImage(named: "AppIcon") ?? NSApp.applicationIconImage).draw(in: bounds)
+        // Inside the icon's shape, which leaves about a tenth free on every side.
+        let bar = NSRect(x: bounds.width * 0.18, y: bounds.height * 0.13, width: bounds.width * 0.64, height: bounds.height * 0.1)
         let radius = bar.height / 2
         NSColor.black.withAlphaComponent(0.55).setFill()
         NSBezierPath(roundedRect: bar, xRadius: radius, yRadius: radius).fill()

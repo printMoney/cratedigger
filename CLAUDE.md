@@ -6,10 +6,12 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Build (clean Release, fails on any error or warning): `scripts/build.sh` · Debug: `scripts/build.sh Debug` · faster: `INCREMENTAL=1 scripts/build.sh Debug`
 - Tests (Swift Testing, `Packages/CratediggerKit`): `scripts/test.sh` · one suite: `scripts/test.sh --filter URLClassifier` · enforce count: `MIN_TESTS=120 scripts/test.sh`
 - Golden argument files (`Tests/…/Fixtures/Golden/`): after an intended recipe change `CRATEDIGGER_RECORD=1 scripts/test.sh --filter Golden`, review the diff, rerun normally.
-- Run the Debug app with a test home (`build/home-run`): `scripts/run.sh [app arguments]` · with another one: run `build/Debug.noindex/Build/Products/Debug/Cratedigger.app/Contents/MacOS/Cratedigger` directly with `CRATEDIGGER_HOME=…` (DEBUG flags, see `App/System/DemoOptions.swift`: `--demo-auto-install`, `--demo-open-settings`, `--demo-settings-tab <tab>`, `--demo-paste <text>`, `--demo-mode music|video`, `--demo-download`, `--demo-max <n>`, `--demo-tab <section>`, `--demo-panel`, `--demo-clipboard-link`, `--demo-quit-yes`, `--demo-notifications`)
+- Run the Debug app with a test home (`build/home-run`): `scripts/run.sh [app arguments]` · with another one: run `build/Debug.noindex/Build/Products/Debug/Cratedigger.app/Contents/MacOS/Cratedigger` directly with `CRATEDIGGER_HOME=…` (DEBUG flags, see `App/System/DemoOptions.swift`: `--demo-auto-install`, `--demo-open-settings`, `--demo-settings-tab <tab>`, `--demo-paste <text>`, `--demo-mode music|video`, `--demo-download`, `--demo-max <n>`, `--demo-tab <section>`, `--demo-panel`, `--demo-clipboard-link`, `--demo-quit-yes`, `--demo-notifications`, `--demo-appearance light|dark`, `--demo-options`; any of them makes the windows look active without taking the keyboard)
 - Tools from the command line: `cdctl tools install|versions|updates|sizes` (honours `CRATEDIGGER_HOME`)
 - Smoke tests (real network): `scripts/smoke.sh` → must print `SMOKE OK`
 - Screenshots: `scripts/screenshots.sh [names…]` → `docs/screenshots/` (real network, test home `build/home-shots` with tools copied from the smoke home; captures only our windows via `build/bin/winid` + `screencapture -l`). Review every image after a UI change.
+- String Catalogs (after changing visible texts): `scripts/strings.sh` (clean Debug build, then syncs app and kit catalogs). Check layouts with `-NSDoubleLocalizedStrings YES`.
+- App icon: `App/Resources/AppIcon.icon` (Icon Composer). Preview: `"/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" App/Resources/AppIcon.icon --export-image --output-file x.png --platform macOS --rendition Default --width 512 --height 512 --scale 1`
 - Release zip: `scripts/release.sh`
 
 ## Project file (Xcode 27.2 JSON format)
@@ -19,6 +21,8 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Schemes are auto-created by Xcode (Cratedigger, CratediggerKit, cdctl).
 
 ## Conventions
+- Visible texts: SwiftUI literals, or `localized("…")` (one in the app, one in the kit) for plain Strings; counts as `n == 1 ? localized("1 file") : localized("\(n) files")`. Parameters that take literals are `LocalizedStringKey`.
+- Text in orange or green uses `.caution` / `.good` (readable in light mode); plain `.orange` / `.green` only for symbols.
 - All logic lives in `CratediggerKit` (no SwiftUI/AppKit); the app target is thin SwiftUI with default MainActor isolation.
 - Swift 6 strict concurrency; Sendable value types cross actor boundaries.
 - Processes: argv arrays only, never `sh -c`; always `--` before URLs passed to yt-dlp; accept only http(s) and `ytsearch`.
@@ -47,6 +51,9 @@ Scope: `SPEC.md` · progress and decisions: `docs/PLAN.md`. The user is not a pr
 - Quitting (`applicationShouldTerminate` → `.terminateLater`): never wait for main-actor tasks there, the main thread is waiting too; work off-main and answer with `CFRunLoopPerformBlock`.
 - Closing a window dismisses its sheets through their `isPresented` binding: never let one flag mean both "needed" and "on screen" (the welcome screen didn't come back).
 - Builds: Release in `build/DerivedData` (the copy the user runs; quit it before rebuilding), Debug in `build/Debug.noindex` (hidden from Spotlight). Throwaway copies of the project go into the scratchpad, not into `build/`.
+- The app can list its own windows with the Accessibility API (`AXUIElementCreateApplication(getpid())`, on the main thread, no permission needed): that is how unnamed controls, row actions and layout gaps were checked, from a throwaway copy.
+- A bar over a `List` needs `.scrollEdgeEffectStyle(.hard, for: .top)`; hiding the toolbar background switches the edge effect off and rows shine through. Check it in an active window.
+- `NSApp.applicationIconImage` can be a placeholder: draw `NSImage(named: "AppIcon")`.
 - SwiftUI's `MenuBarExtra` status item can't be clicked from code (macOS 27): `--demo-panel` shows the same view in a window.
 - Test homes register no global hotkey and post no notifications.
 - Swift Testing: no `#require` inside another `#require` (macro recursion error); the test count is per test function, not per parameterized case.
