@@ -36,6 +36,11 @@ public enum EffectiveNumbering: Equatable, Sendable {
 /// `-o` templates (SPEC §7). Filenames only: the app decides folders and passes `-P`.
 public enum FilenameTemplates {
     public static let title = "%(title).150B"
+    /// After "File name too long": 1 bounds artist and title, 2 leaves the artist out (disks
+    /// that count bytes, not letters).
+    static func shorterName(_ level: Int, fields: [String]) -> String {
+        (level > 1 ? "" : "%(\(fields.map { $0 + ".:60" }.joined(separator: ","))&{} - |)s") + "%(title).100B"
+    }
     public static let artistPrefix = "%(artist&{} - |)s"
     public static let datePrefix = "%(upload_date>%Y-%m-%d)s - "
     public static let idSuffix = " [%(id)s]"
@@ -65,9 +70,10 @@ public enum FilenameTemplates {
         numbering: EffectiveNumbering,
         digits: Int,
         kind: LinkKind,
-        options: DownloadOptions
+        options: DownloadOptions,
+        shorter: Int = 0
     ) -> String {
-        if let custom = options.customTemplate?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty,
+        if shorter == 0, let custom = options.customTemplate?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty,
            InputCheck.templateProblem(custom) == nil {
             var safe = custom.replacingOccurrences(of: "/", with: "⧸")
             if case .explicit(let number) = numbering {
@@ -91,9 +97,9 @@ public enum FilenameTemplates {
         if numbering == .none && !kind.isCollection {
             // SPEC §7 writes "%(artist,uploader)s - ", which names files "NA - Title" when a
             // site has neither field (verified); the replacement form drops the prefix instead.
-            name = "%(artist,uploader&{} - |)s" + title
+            name = shorter > 0 ? shorterName(shorter, fields: ["artist", "uploader"]) : "%(artist,uploader&{} - |)s" + title
         } else {
-            name = artistPrefix + title
+            name = shorter > 0 ? shorterName(shorter, fields: ["artist"]) : artistPrefix + title
         }
         let suffix = options.appendID ? idSuffix : ""
         let file = prefix + name + suffix + extensionPart

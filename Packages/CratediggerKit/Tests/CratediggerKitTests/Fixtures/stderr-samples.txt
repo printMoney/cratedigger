@@ -31,6 +31,7 @@ toolMissing source ERROR: Postprocessing: ffmpeg not found. Please install or pr
 toolMissing source ERROR: Postprocessing: [Errno 13] Permission denied: '/Users/me/Library/Application Support/Cratedigger/tools/ffmpeg'
 diskFull source ERROR: unable to write data: [Errno 28] No space left on device
 diskFull source ERROR: Postprocessing: Conversion failed! [Errno 28] No space left on device
+nameTooLong real ERROR: unable to open for writing: [Errno 63] File name too long: '/Users/me/Library/Caches/partial/Very long title.m4a.part'
 permissionDenied real ERROR: Unable to create directory: [Errno 1] Operation not permitted: '/System/cratedigger-test'
 permissionDenied source ERROR: unable to open for writing: [Errno 13] Permission denied: '/Volumes/Music/Cratedigger/01 - Song.m4a.part'
 unsupportedURL real ERROR: Unsupported URL: file:///Users/me/Samples/page.html

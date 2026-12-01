@@ -199,6 +199,8 @@ public actor DownloadEngine {
     private var failuresInARow: [UUID: Int] = [:]
     /// The item that is being downloaded: errors without an ID are about this one.
     private var itemInWork: [UUID: String] = [:]
+    /// The last line of a Python crash (empty: it is still being printed).
+    private var crashes: [UUID: String] = [:]
     private var itemSource: [UUID: String] = [:]
     private var lastEmit: [UUID: Date] = [:]
     private var wakeTask: Task<Void, Never>?
@@ -533,6 +535,7 @@ public actor DownloadEngine {
         sawListEnd.remove(id)
         failuresInARow[id] = nil
         itemInWork[id] = nil
+        crashes[id] = nil
         let temp = partialFolder(of: job)
         job.partialFolder = temp.path
         // "Stop after N" with N done and nothing left to retry.
@@ -611,6 +614,8 @@ public actor DownloadEngine {
         if !job.request.usesArchive {
             job.request.skipIDs = job.finished.filter { FileManager.default.fileExists(atPath: $0.filepath) }.map(\.id)
         }
+        // A name that is known anyway doesn't make the working name long.
+        if job.request.fileName != nil { job.request.fileName = "Download" }
         return Placement.working(try builtArguments(for: job), job: job.id)
     }
 
@@ -626,6 +631,11 @@ public actor DownloadEngine {
         case let .log(log):
             logs[id, default: JobLog()].append(ArgumentBuilder.redactedLine(line))
             if log.level != .info { runLines[id, default: []].append(line) }
+            if line.hasPrefix("Traceback (most recent call last)") {
+                crashes[id] = ""
+            } else if crashes[id]?.isEmpty == true, line.wholeMatch(of: /[A-Za-z_][\w.]*(?:: .*)?/) != nil {
+                crashes[id] = "ERROR: " + line
+            }
             if let count = runLines[id]?.count, count > 4_000 { runLines[id]?.removeFirst(count - 3_000) }
         case let .item(item):
             let number = item.playlistIndex.map { "\($0)\(item.entryCount.map { " of \($0)" } ?? ""): " } ?? ""
@@ -639,6 +649,7 @@ public actor DownloadEngine {
         case let .item(item):
             sawItems.insert(id)
             sawProgress.remove(id)
+            crashes[id] = nil // it went on
             job.currentIndex = item.playlistIndex ?? (job.currentIndex.map { $0 + 1 } ?? 1)
             job.totalCount = item.entryCount ?? job.totalCount ?? (job.request.kind.isCollection ? job.request.itemCount : 1)
             job.currentTitle = item.title
@@ -754,7 +765,7 @@ public actor DownloadEngine {
     private func place(_ file: String, itemID: String?, page: String?, of job: DownloadJob) -> String {
         // A page with several items: only the one that was asked for may replace the old file.
         let replacing = job.request.onlyID == nil || job.request.onlyID == itemID ? job.request.replaces : nil
-        return Placement.place(file, marker: Placement.marker(for: job.id), replacing: replacing) { taken in
+        return Placement.place(file, marker: Placement.marker(for: job.id), named: job.request.fileName, replacing: replacing) { taken in
             var endings: [String] = []
             // The same item as another preset: say which one this is.
             let owner = self.jobs.values.first { $0.finished.contains { $0.filepath == taken } }
@@ -808,6 +819,7 @@ public actor DownloadEngine {
         let lines = runLines.removeValue(forKey: id) ?? []
         let reachedEnd = sawListEnd.remove(id) != nil
         let stoppedByOneReason = (failuresInARow.removeValue(forKey: id) ?? 0) >= 2
+        let crash = crashes.removeValue(forKey: id).flatMap { ErrorInterpreter.diagnose(line: $0) }
         if removeRequested.remove(id) != nil || jobs[id] == nil {
             pauseRequested.remove(id)
             cancelRequested.remove(id)
@@ -857,13 +869,14 @@ public actor DownloadEngine {
             removeTempFolder(id)
         } else {
             let errors = lines.filter { LogLine($0).level == .error }
+            let isList = job.request.kind.isCollection || job.request.kind == .search
             // Killed, or a crash of its own: whatever it did say before isn't the reason.
-            let stopped = exit?.signaled == true || errors.isEmpty
-            let reason = ErrorInterpreter.diagnose(lines: lines)
-            let diagnosis = !stopped || reason?.kind.stopsEverything == true ? reason
+            let stopped = exit?.signaled == true || errors.isEmpty || (crash != nil && isList && !reachedEnd)
+            let reason = crash.flatMap { $0.kind == .other ? nil : $0 } ?? ErrorInterpreter.diagnose(lines: lines)
+            let isCause = reason.map { $0.kind.stopsEverything || $0.kind == .nameTooLong } ?? false
+            let diagnosis = !stopped || isCause ? reason
                 : Diagnosis(kind: .other, line: "ERROR: yt-dlp stopped unexpectedly. Try again; if it keeps happening, the log says more.")
             job.diagnosis = diagnosis
-            let isList = job.request.kind.isCollection || job.request.kind == .search
             let onlySkips = errors.allSatisfy { ErrorInterpreter.diagnose(line: $0)?.countsAsSkipped == true }
             if !stopped, isList, reachedEnd, onlySkips {
                 // Private or upcoming items only: the list itself went fine.
@@ -897,6 +910,8 @@ public actor DownloadEngine {
         case .formatUnavailable where used < 1:
             guard ArgumentBuilder.relaxingFormat(job.arguments) != nil else { return false }
             job.relaxedFormat = true
+        case .nameTooLong where used < 2:
+            job.request.shorterNames = (job.request.shorterNames ?? 0) + 1
         case .rateLimited where used < 3:
             // Pause 30 minutes, then continue at Gentle pace.
             job.request.options.pace = .gentle

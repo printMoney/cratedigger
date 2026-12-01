@@ -27,10 +27,11 @@ public enum Placement {
         return !ShellQuote.runsCommands(words)
     }
 
-    /// Moves a finished file (with its cover and subtitle files) to its final name. A file
-    /// that is already there is never touched, except `old`: that one is replaced on purpose.
-    /// Returns the final path; a file without the marker stays where it is.
-    static func place(_ file: String, marker: String, replacing old: String? = nil, alternatives: (String) -> [String]) -> String {
+    /// Moves a finished file (with its cover and subtitle files) to its final name: `name`, or
+    /// what yt-dlp made of the template. A file that is already there is never touched, except
+    /// `old`: that one is replaced on purpose. Returns the final path; a file without the marker
+    /// stays where it is.
+    static func place(_ file: String, marker: String, named name: String? = nil, replacing old: String? = nil, alternatives: (String) -> [String]) -> String {
         let manager = FileManager.default
         let url = URL(filePath: file)
         let folder = url.deletingLastPathComponent()
@@ -52,7 +53,7 @@ public enum Placement {
             return old
         }
         let own = String(working[..<mark.lowerBound])
-        let wanted = old.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension } ?? (own.isEmpty ? "Download" : own)
+        let wanted = old.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension } ?? name ?? (own.isEmpty ? "Download" : own)
         let names = [wanted] + alternatives(folder.appending(path: wanted + main).path).map { wanted + $0 } + (2...99).map { "\(wanted) (\($0))" }
         for name in names {
             // Every one of our files must be free to take its name, pictures too.

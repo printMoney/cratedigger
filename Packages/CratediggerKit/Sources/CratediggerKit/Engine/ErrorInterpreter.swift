@@ -6,6 +6,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
     case diskFull
     case toolMissing
     case permissionDenied
+    case nameTooLong
     case jsRuntimeMissing
     case botCheck
     case rateLimited
@@ -26,6 +27,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .diskFull: "Disk full"
         case .toolMissing: "Processing tool missing"
         case .permissionDenied: "Can't save here"
+        case .nameTooLong: "File name too long"
         case .jsRuntimeMissing: "YouTube helper missing"
         case .botCheck: "YouTube bot check"
         case .rateLimited: "Rate-limited"
@@ -49,6 +51,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .diskFull: "The disk is full."
         case .toolMissing: "A processing tool is missing."
         case .permissionDenied: "Can't write to that folder."
+        case .nameTooLong: "The file name would be too long for this disk."
         case .jsRuntimeMissing: "The YouTube helper (Deno) is missing or broken."
         case .botCheck: "YouTube wants proof you're human (too many requests from this network)."
         case .rateLimited: "YouTube is rate-limiting you."
@@ -71,6 +74,7 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
         case .diskFull: .openStorageSettings
         case .toolMissing: .reinstallTools
         case .permissionDenied: .chooseAnotherFolder
+        case .nameTooLong: .retry
         case .jsRuntimeMissing: .reinstallDeno
         case .botCheck: .retryLaterGentleOrCookies
         case .rateLimited: .pauseAndSwitchToGentle
@@ -210,6 +214,7 @@ public enum ErrorInterpreter {
             #"(?:Permission denied|Operation not permitted|No such file or directory): '[^']*/(?:ffmpeg|ffprobe|deno)'"#,
         ]),
         Rule(kind: .permissionDenied, patterns: [#"Permission denied"#, #"Operation not permitted"#, #"Read-only file system"#]),
+        Rule(kind: .nameTooLong, patterns: [#"File name too long"#, #"\[Errno 63\]"#]),
         Rule(kind: .jsRuntimeMissing, patterns: [
             #"No supported JavaScript runtime"#, #"challenge solving failed"#, #"Signature solving failed"#,
         ]),

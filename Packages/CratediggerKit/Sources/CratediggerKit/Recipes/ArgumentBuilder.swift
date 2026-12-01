@@ -65,6 +65,8 @@ public struct JobRequest: Sendable, Hashable, Codable {
     public var onlyID: String?
     /// Items an earlier run of the same job finished (only for jobs without an archive).
     public var skipIDs: [String]?
+    /// The usual names were too long for the disk (see `FilenameTemplates.shorterName`).
+    public var shorterNames: Int?
     /// Album, album artist and track number an item keeps when it is downloaded again on its own.
     public var literalTags: [String: String]?
 
@@ -155,7 +157,8 @@ public enum ArgumentBuilder {
         if let name = request.fileName, !request.kind.isCollection {
             args += ["-o", FilenameTemplates.literal(name)]
         } else {
-            args += ["-o", FilenameTemplates.template(numbering: numbering, digits: digits, kind: request.kind, options: options)]
+            args += ["-o", FilenameTemplates.template(numbering: numbering, digits: digits, kind: request.kind, options: options,
+                                                      shorter: request.shorterNames ?? 0)]
         }
         if request.usesArchive { args += ["--download-archive", request.archiveFile] }
         // "This video" links may carry &list=…: without this yt-dlp downloads the whole list.

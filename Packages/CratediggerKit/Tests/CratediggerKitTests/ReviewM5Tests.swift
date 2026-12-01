@@ -188,6 +188,41 @@ struct ReviewM5FileTests {
         #expect(runs.last?.contains("--match-filters duration>=60&id!~='^(aaaaaaaaaaa)$'") == true)
     }
 
+    /// yt-dlp 2026.11.23 on a name that doesn't fit (2026-12-01): an error for the file, but a
+    /// crash for the cover, which would stop a list at the same item every time.
+    @Test func tooLongNamesAreTriedAgainShorter() async throws {
+        let folder = try temporaryFolder()
+        let fake = try FakeYtDlp(Self.parseOutput + """
+        case "$out" in
+        *"%(title).100B ~"*) ;;
+        *) echo 'Traceback (most recent call last):' >&2; echo '  File "yt_dlp/YoutubeDL.py", line 4540, in _write_thumbnails' >&2
+           echo "OSError: [Errno 63] File name too long: '/tmp/x.jpg'" >&2; echo "[PYI-72105:ERROR] Failed to execute script '__main__' due to unhandled exception!" >&2; exit 1;;
+        esac
+        case "$out" in *"%(artist"*) echo "ERROR: unable to open for writing: [Errno 63] File name too long: 'x.m4a.part'" >&2; exit 1;; esac
+        base="$dest/Short ~$(printf '%s' "$out" | sed -e 's/.* ~//' -e 's/-.*//')-x"; item abcdefghijk; printf new > "$base.m4a"; done_ abcdefghijk "$base.m4a"; exit 0
+        """)
+        let engine = try engine(fake)
+        var long = try request(folder)
+        long.options.customTemplate = "%(title)s by %(uploader)s"
+        let job = try #require(await engine.waitForCompletion(of: await engine.enqueue(long, title: "Song")))
+        #expect(job.state == .done && job.request.shorterNames == 2 && job.finished.map(\.filepath) == [folder.appending(path: "Short.m4a").path])
+        #expect(FilenameTemplates.template(numbering: .chronological, digits: 4, kind: .channel, options: DownloadOptions(), shorter: 1)
+            == "%(n_entries+1-playlist_index)04d - %(artist.:60&{} - |)s%(title).100B.%(ext)s")
+        #expect(FilenameTemplates.template(numbering: .none, digits: 2, kind: .single, options: DownloadOptions(), shorter: 1)
+            == "%(artist.:60,uploader.:60&{} - |)s%(title).100B.%(ext)s")
+        #expect(FilenameTemplates.template(numbering: .none, digits: 2, kind: .single, options: DownloadOptions(), shorter: 2) == "%(title).100B.%(ext)s")
+        // A name that is given anyway never makes the working name long.
+        var again = try request(folder)
+        again.fileName = String(repeating: "Long ", count: 45).trimmingCharacters(in: .whitespaces)
+        let second = try FakeYtDlp(Self.parseOutput + """
+        case "$out" in "Download ~"*) ;; *) exit 1;; esac
+        base="$(name abcdefghijk)"; item abcdefghijk; printf new > "$base.m4a"; done_ abcdefghijk "$base.m4a"; exit 0
+        """)
+        let other = try self.engine(second)
+        let done = try #require(await other.waitForCompletion(of: await other.enqueue(again, title: "Song")))
+        #expect(done.finished.map { URL(filePath: $0.filepath).lastPathComponent } == [(again.fileName ?? "") + ".m4a"])
+    }
+
     // MARK: 2 Download Again
 
     @Test func downloadAgainTakesOnlyItsOwnItemOfAPage() async throws {
@@ -525,6 +560,22 @@ struct ReviewM5ListTests {
         let job = try #require(await engine.waitForCompletion(of: await engine.enqueue(playlist(paths), title: "List", expectedEntryIDs: Self.ids)))
         #expect(job.state == .failed && job.diagnosis?.kind == .diskFull && job.finished.count == 1)
         #expect(job.failures.compactMap(\.itemID) == ["bbbbbbbbbbb", "ccccccccccc"])
+    }
+
+    @Test func aCrashNamesItsCause() async throws {
+        let fake = try FakeYtDlp("""
+        \(Self.item("aaaaaaaaaaa"))
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        \(Self.error("bbbbbbbbbbb"))
+        echo 'Traceback (most recent call last):' >&2
+        echo '  File "yt_dlp/YoutubeDL.py", line 4540, in _write_thumbnails' >&2
+        echo "OSError: [Errno 28] No space left on device: '/tmp/x.jpg'" >&2
+        exit 1
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let job = try #require(await engine.waitForCompletion(of: await engine.enqueue(playlist(paths), title: "List", expectedEntryIDs: Self.ids)))
+        #expect(job.state == .failed && job.diagnosis?.kind == .diskFull && job.finished.count == 1)
     }
 
     /// The listing breaks off: the items after it were never tried.
