@@ -341,9 +341,8 @@ struct ProcessRunnerTests {
 }
 
 extension ToolManagerTests {
-    /// SPEC §12 recovery: a program macOS refuses (here: its signature was removed, so
-    /// Apple silicon kills it at launch) is ad-hoc signed and runs on the second try.
-    @Test func repairsAProgramMacOSRefusesToRun() async throws {
+    /// A small program that prints a version, without a signature.
+    private static func unsignedProgram() async throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appending(path: "cratedigger-tests/repair-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let source = folder.appending(path: "main.c")
@@ -353,7 +352,20 @@ extension ToolManagerTests {
         try #require(compiled.succeeded, "cc failed: \(compiled.errorOutput)")
         let stripped = try await ProcessRunner.run(URL(filePath: "/usr/bin/codesign"), arguments: ["--remove-signature", program.path])
         try #require(stripped.succeeded)
+        return program
+    }
 
+    /// Apple silicon kills unsigned programs at launch; virtual Macs with relaxed security
+    /// (GitHub's test machines) run them, so there is nothing to repair.
+    private static func macOSRefusesUnsignedPrograms() async throws -> Bool {
+        try await !ProcessRunner.run(unsignedProgram()).succeeded
+    }
+
+    /// SPEC §12 recovery: a program macOS refuses (here: its signature was removed) is ad-hoc
+    /// signed and runs on the second try.
+    @Test(.enabled("This Mac runs unsigned programs.", { try await macOSRefusesUnsignedPrograms() }))
+    func repairsAProgramMacOSRefusesToRun() async throws {
+        let program = try await Self.unsignedProgram()
         let refused = await ToolManager.check(.ytDlp, at: program, repair: false)
         #expect(refused.version == nil)
         #expect(refused.detail == "stopped by macOS")
