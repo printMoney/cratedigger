@@ -143,7 +143,7 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
 - Fixed while looking at screenshots (part 2): code font on the "Own template" and "Extra yt-dlp arguments" labels, the folder pill shrinking to "Di…s" at the minimum width (the preset menu now gives way first), empty space below the Network and Advanced tabs.
 - Known: some screenshots show the window inactive (grey traffic lights); the README shots in M7 need the active look.
 - Tried by hand (2026-11-30, throwaway copy of the app that opens the real menus and clicks the real buttons in-process): Library context menu (Quick Look **crashed** on an unselected row → fixed; Download Again, Trash question + Cancel, Remove from List fine), item picker (None, All, single ticks, Newest N → planned id filter). Closing the main window quits the whole app until M5.
-- Adversarial review of the M4 diff (subagent, frozen copy b9733cf, many findings proven with experiments): 2 critical, 12 important, a list of smaller ones; fixed with regression tests (`ReviewM4Tests`, `SmartFieldTests`, Library and Intake tests; 248 tests):
+- Adversarial review of the M4 diff (subagent, frozen copy 965869c, many findings proven with experiments): 2 critical, 12 important, a list of smaller ones; fixed with regression tests (`ReviewM4Tests`, `SmartFieldTests`, Library and Intake tests; 248 tests):
   1. Download Again kept, re-encoded or silently replaced the existing file with a false badge → `NameCheck` (yt-dlp predicts the exact name offline from the probe's answer), `Redownload` (same name next to the old file; another preset gets " (ALAC)" …; a different video gets " [id]"), a replacement is swapped in only when complete; proven in the app with real downloads (M4A → again → ALAC → again → damaged file: right codecs, no leftovers);
   2. the job list could be wiped (quit before loading, unreadable jobs, damaged file) → saved only after loading, unreadable jobs written back unchanged, damaged file set aside, backup restored;
   3. Download Again on a moved file took the whole channel → own page, http(s) single pages only, never a list;
@@ -178,9 +178,9 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
   - [x] closing the window: Dock icon goes, menu bar icon stays; badge and bar while downloading
   - [x] Quit during a download asks; next launch offers to continue
   - [x] Settings ▸ General ▸ Open at login on/off
-- **Resume here next session:** the M5 review (SPEC §0.5; not reviewed yet: everything after b9733cf, so also the M4 review fixes), then M6.
+- **Resume here next session:** the M5 review (SPEC §0.5; not reviewed yet: everything after 965869c, so also the M4 review fixes), then M6.
 
-#### M5 review (2026-11-30, frozen b8557fa): 15 findings, all fixed (2026-12-01)
+#### M5 review (2026-11-30, frozen 2d7c40c): 15 findings, all fixed (2026-12-01)
 Tests in `ReviewM5Tests.swift`; smoke scenario 7 and two checks in scenario 4 are new.
 - [x] 1 A second preset or the user's own files with the same name were converted/deleted by yt-dlp → unique working names, Cratedigger gives the final, free name (`Library/Placement.swift`; jobs with `--exec` keep yt-dlp's names)
 - [x] 2 Download Again could replace a file with another item of the same page → `onlyID`; a single job that ends without any item is failed
@@ -217,7 +217,7 @@ Tests in `ReviewM5Tests.swift`; smoke scenario 7 and two checks in scenario 4 ar
   - Also: the window remembers its frame, Library marks missing files, About credits, Help ▸ Supported Sites.
   - 300 tests, Release build 0/0, smoke 37/37.
 
-#### Small review after M6 (2026-12-01, frozen fa2799f): naming, moving, replacing and saving files only; 8 findings, all fixed
+#### Small review after M6 (2026-12-01, frozen d2c9e80): naming, moving, replacing and saving files only; 8 findings, all fixed
 Tests: `ReviewFilesTests.swift`; 1, 4 and 8 also proven with the real yt-dlp and ffmpeg offline, before and after (the reviewer's own tests).
 - [x] 1 A conversion interrupted by pause, quit or a full disk was delivered as a finished, cut-off song (and could replace the old file) → half results are deleted before every run
 - [x] 2 "Download it again" could offer, and replace, another song's file → the newest Library entry for the path decides, "Where from" must agree, unknown files are never offered
@@ -238,7 +238,7 @@ Tests: `ReviewFilesTests.swift`; 1, 4 and 8 also proven with the real yt-dlp and
   - `scripts/smoke.sh` → `SMOKE OK` (37 checks).
   - Found on the way: the Release binary held 143 paths with the home folder → `DEPLOYMENT_POSTPROCESSING` (Release) strips symbols; the dSYM stays on this Mac.
   - CI: only the `xcode-27` runner image has Xcode 27 (27.2 selected; default there is 27.1). Not run yet: nothing is pushed.
-  - Personal data (all tracked files and all commits): authors are only the no-reply address; no tokens, home paths, IP addresses or large/unwanted files (binaries are only the screenshots). Two hits, fixed in the files but still in old commits: a first name in a test (91ce745), a channel's public contact address in a fixture (de30d73).
+  - Personal data (all tracked files and all commits): authors are only the no-reply address; no tokens, home paths, IP addresses or large/unwanted files (binaries are only the screenshots). Two hits, fixed in the files but still in old commits: a first name in a test (2544169), a channel's public contact address in a fixture (8fec49b).
 
 ### M8+ Should items (in order)
 - [ ] 1. Subscriptions with scheduled sync (§8)
