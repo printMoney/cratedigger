@@ -91,6 +91,11 @@ public enum ErrorKind: String, Sendable, CaseIterable, Codable {
     /// Counted as "skipped", not "failed", in playlist and channel jobs.
     public var countsAsSkipped: Bool { self == .unavailable || self == .notYetReleased }
 
+    /// Not about one item: whatever comes next would fail the same way.
+    public var stopsEverything: Bool {
+        [.diskFull, .toolMissing, .permissionDenied, .jsRuntimeMissing, .botCheck, .rateLimited, .network, .outdated].contains(self)
+    }
+
     /// Kinds also looked for in WARNING lines: they often explain a symptom (missing
     /// format, 403). yt-dlp prints e.g. "Signature solving failed" and "YouTube said:
     /// ERROR - Precondition check failed" as warnings.

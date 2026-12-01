@@ -39,7 +39,7 @@ extension DownloadJob {
     }
 
     var canRetry: Bool { state == .failed || state == .cancelled || (state == .done && !failures.isEmpty) }
-    var retryTitle: String { state == .done || (request.kind.isCollection && !failures.isEmpty) ? "Retry Failed Items" : "Retry" }
+    var retryTitle: String { state == .done ? "Retry Failed Items" : "Retry" }
 
     /// One line under the title: what is happening right now (SPEC §14 queue rows).
     var statusLine: String {
@@ -79,7 +79,8 @@ extension DownloadJob {
             if !failures.isEmpty { parts.append("\(failures.count.formatted()) failed") }
             return parts.joined(separator: " · ")
         case .failed:
-            return diagnosis.map { "\($0.title): \($0.message)" } ?? "Failed"
+            let reason = diagnosis.map { "\($0.title): \($0.message)" } ?? "Failed"
+            return finished.isEmpty ? reason : "\(reason) · \(Format.count(finished.count, "file")) downloaded"
         case .cancelled:
             return finished.isEmpty ? "Cancelled" : "Cancelled · \(Format.count(finished.count, "file")) downloaded"
         }

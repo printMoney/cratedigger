@@ -129,6 +129,7 @@ public enum ArgumentBuilder {
         "--progress-template", "postprocess:YTDLP_PP %(progress.{status,postprocessor})j",
         "--print", "before_dl:YTDLP_ITEM %(.{id,title,playlist_index,n_entries,webpage_url,duration,channel})j",
         "--print", "after_move:YTDLP_DONE %(.{id,title,filepath,ext,acodec,vcodec,format_id,abr})j",
+        "--print", "playlist:YTDLP_LIST %(.{id,webpage_url})j",
     ]
 
     static let tidyTitlePattern = #"(?i)\s*[\(\[](?:official\s+(?:music\s+)?video|official\s+audio|audio|hq|hd|lyrics?|visuali[sz]er)[\)\]]"#

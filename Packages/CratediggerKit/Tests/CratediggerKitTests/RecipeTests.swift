@@ -144,7 +144,10 @@ struct MatchFilterTests {
     @Test func pickedItemsBecomeAnIDRegex() {
         var f = FilterOptions()
         f.selectedIDs = ["abc123XYZ00", "def-456_ghi"]
-        #expect(MatchFilters.expression(for: f) == "id~='^(abc123XYZ00|def-456_ghi)$'")
+        #expect(MatchFilters.expressions(for: f, listOfLists: false) == ["id~='^(abc123XYZ00|def-456_ghi)$'"])
+        f.selectedIDs = [] // nothing picked is not everything
+        #expect(MatchFilters.expressions(for: f, listOfLists: false) == ["id~='^()$'"])
+        #expect(MatchFilters.expressions(for: f, listOfLists: true) == ["id~='^()$'"])
     }
 
     @Test func invalidDatesAreIgnored() {

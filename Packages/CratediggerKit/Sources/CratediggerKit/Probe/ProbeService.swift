@@ -90,7 +90,18 @@ public actor ProbeService {
             // yt-dlp answers an empty list (e.g. a "Topic" channel's uploads) without an error.
             throw ProbeError.failed(Diagnosis(kind: .other, line: "ERROR: Nothing to download: this list is empty."))
         }
-        var list = await head ?? ProbeCollection(id: url.absoluteString, title: url.lastPathComponent, entryCount: 0)
+        var list: ProbeCollection
+        if let head = await head {
+            list = head
+        } else {
+            // The title names the folder: ask for it the slow way, or say what is wrong.
+            let whole = try await ProcessRunner.run(executable, arguments: arguments, environment: environment, timeout: .seconds(900))
+            guard whole.succeeded, case let .collection(answer) = try ProbeParser.parse(Data(whole.output.utf8)) else {
+                throw ProbeError.failed(ErrorInterpreter.diagnose(lines: LineProtocolParser.lines(in: whole.errorOutput)))
+            }
+            list = answer
+            state.head(answer)
+        }
         list.entries = entries
         list.entryCount = entries.count
         list.hasNestedPlaylists = entries.contains { $0.url?.absoluteString.contains("/playlist?list=") == true }
@@ -184,10 +195,7 @@ public actor ProbeService {
         /// Returns the new count when the line was an entry.
         func accept(_ line: String) -> Int? {
             if line.hasPrefix("{"), let data = line.data(using: .utf8),
-               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-               let id = json["id"] as? String {
-                let entry = ProbeEntry(id: id, title: json["title"] as? String, duration: (json["duration"] as? NSNumber)?.doubleValue,
-                                       url: (json["url"] as? String).flatMap(URL.init(string:)))
+               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let entry = ProbeParser.entry(json) {
                 return lock.withLock {
                     entries.append(entry)
                     return entries.count

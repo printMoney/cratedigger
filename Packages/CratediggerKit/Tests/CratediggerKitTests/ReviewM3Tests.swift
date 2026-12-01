@@ -93,6 +93,7 @@ extension DownloadEngineTests {
           touch "$dir/tried"
           echo 'ERROR: [youtube] bbbbbbbbbbb: Unable to download webpage: The read operation timed out' >&2
         fi
+        echo 'YTDLP_LIST {"id": "PLx"}'
         exit 1
         """)
         let (engine, paths) = try fake.engine()

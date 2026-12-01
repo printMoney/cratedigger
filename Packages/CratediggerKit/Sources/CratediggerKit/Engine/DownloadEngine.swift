@@ -29,6 +29,8 @@ public struct FinishedItem: Sendable, Equatable, Codable, Identifiable {
 public struct ItemFailure: Sendable, Equatable, Codable {
     public var itemID: String?
     public var diagnosis: Diagnosis
+    /// From an earlier run; the one that is waiting or running tries it again.
+    public var pending: Bool?
 }
 
 /// A queued, running or finished download (SPEC §11 job states).
@@ -84,7 +86,7 @@ public struct DownloadJob: Sendable, Equatable, Codable, Identifiable {
     public var skippedIDs: [String]?
     /// Taken off the queue, but its files stay in the Library.
     public var hiddenFromQueue: Bool?
-    /// "Retry failed items": only these, until the next run has ended.
+    /// "Retry failed items": only these, until a run has really ended.
     public var retryIDs: [String]?
     /// Where this job's partial files are (the setting may change while it is paused).
     public var partialFolder: String?
@@ -110,7 +112,7 @@ public struct DownloadJob: Sendable, Equatable, Codable, Identifiable {
     }
 
     /// Items that ended this run: downloaded, skipped or failed.
-    public var settledCount: Int { finished.count + skipped + failures.count }
+    public var settledCount: Int { finished.count + skipped + failures.count { $0.pending != true } }
 
     /// What this job will actually download: the list minus what the archive has,
     /// limited by the item picker and "stop after" (3 of a 243-video channel is 3).
@@ -191,6 +193,12 @@ public actor DownloadEngine {
     private var sawItems: Set<UUID> = []
     /// Jobs whose current item really downloaded something (an existing file shows no progress).
     private var sawProgress: Set<UUID> = []
+    /// Jobs whose current run reached the end of their list.
+    private var sawListEnd: Set<UUID> = []
+    /// Items of the current run that failed one after another, for a reason that is not theirs.
+    private var failuresInARow: [UUID: Int] = [:]
+    /// The item that is being downloaded: errors without an ID are about this one.
+    private var itemInWork: [UUID: String] = [:]
     private var itemSource: [UUID: String] = [:]
     private var lastEmit: [UUID: Date] = [:]
     private var wakeTask: Task<Void, Never>?
@@ -311,7 +319,7 @@ public actor DownloadEngine {
         guard var job = jobs[id], job.state == .paused || job.state == .failed || (job.state == .queued && job.resumeAt != nil) else { return }
         job.state = .queued
         job.resumeAt = nil
-        job.failures = []
+        Self.reopenFailures(&job)
         job.diagnosis = nil
         job.hiddenFromQueue = nil
         job.interrupted = nil
@@ -320,11 +328,10 @@ public actor DownloadEngine {
     }
 
     /// Starts a failed, cancelled or finished job again (new arguments, fresh retries). A
-    /// list that mostly worked only gets its failed items.
+    /// list that ran to its end only gets its failed items.
     public func retry(_ id: UUID) {
         guard var job = jobs[id], running[id] == nil else { return }
-        let failedIDs = job.failures.compactMap(\.itemID)
-        job.retryIDs = job.request.kind.isCollection && !failedIDs.isEmpty && failedIDs.count == job.failures.count ? failedIDs : nil
+        job.retryIDs = Self.failedItems(of: job)
         job.hiddenFromQueue = nil
         job.state = .queued
         job.arguments = []
@@ -332,10 +339,31 @@ public actor DownloadEngine {
         job.retryCounts = nil
         job.relaxedFormat = nil
         job.resumeAt = nil
-        job.failures = []
+        Self.reopenFailures(&job)
         job.diagnosis = nil
         store(job, force: true)
         schedule()
+    }
+
+    /// The failed items, if everything else was settled and the list knows them all. Anything
+    /// else runs the whole list: its archive skips what is there.
+    private static func failedItems(of job: DownloadJob) -> [String]? {
+        guard job.request.kind.isCollection, !job.request.isListOfLists, job.state == .done || (job.state == .failed && job.retryIDs != nil),
+              let entries = job.expectedEntryIDs.map(Set.init), !job.failures.isEmpty else { return nil }
+        let failed = job.failures.compactMap(\.itemID)
+        return failed.count == job.failures.count && entries.isSuperset(of: failed) ? failed : nil
+    }
+
+    /// Before another run: items that failed stay listed until there is an answer about them.
+    /// Errors about the list itself are asked again anyway.
+    private static func reopenFailures(_ job: inout DownloadJob) {
+        let entries = job.expectedEntryIDs.map(Set.init), isListOfLists = job.request.isListOfLists
+        job.failures.removeAll { failure in
+            guard job.request.kind.isCollection, let item = failure.itemID else { return true }
+            guard let entries, !entries.contains(item) else { return false }
+            return !isListOfLists || failure.diagnosis.extractor?.contains(":") == true
+        }
+        for index in job.failures.indices { job.failures[index].pending = true }
     }
 
     /// Retry with something changed first: another folder, Gentle pace … (SPEC §13 buttons).
@@ -363,9 +391,10 @@ public actor DownloadEngine {
     /// Waits, then continues at Gentle pace (rate limits).
     public func retryGently(_ id: UUID, after minutes: Int) {
         guard var job = jobs[id], running[id] == nil else { return }
+        job.retryIDs = Self.failedItems(of: job)
         job.request.options.pace = .gentle
         job.state = .queued
-        job.failures = []
+        Self.reopenFailures(&job)
         job.diagnosis = nil
         job.hiddenFromQueue = nil
         job.resumeAt = minutes > 0 ? now().addingTimeInterval(Double(minutes) * 60) : nil
@@ -495,6 +524,11 @@ public actor DownloadEngine {
             finish(id, exit: nil, launchFailure: nil)
             return
         }
+        runLines[id] = []
+        sawItems.remove(id)
+        sawListEnd.remove(id)
+        failuresInARow[id] = nil
+        itemInWork[id] = nil
         let temp = partialFolder(of: job)
         job.partialFolder = temp.path
         // "Stop after N" with N done and nothing left to retry.
@@ -503,6 +537,7 @@ public actor DownloadEngine {
             finish(id, exit: ProcessExit(status: 0, signaled: false), launchFailure: nil)
             return
         }
+        Self.reopenFailures(&job)
         let arguments: [String]
         do {
             arguments = try runArguments(for: job)
@@ -526,8 +561,6 @@ public actor DownloadEngine {
                                                      in: job.request.archiveFile)
         }
         jobs[id] = job
-        runLines[id] = []
-        sawItems.remove(id)
         if logs[id] == nil, let saved = savedLog(for: job) { logs[id] = saved } // runs from earlier launches
         logs[id, default: JobLog()].append("$ " + ArgumentBuilder.commandLine(arguments: job.arguments, tools: settings.tools))
 
@@ -593,7 +626,7 @@ public actor DownloadEngine {
         case let .item(item):
             let number = item.playlistIndex.map { "\($0)\(item.entryCount.map { " of \($0)" } ?? ""): " } ?? ""
             logs[id, default: JobLog()].append("[item] \(number)\(item.title ?? "?") (\(item.id ?? "?"))")
-        case .progress, .postprocess, .done:
+        case .progress, .postprocess, .done, .listEnd:
             break
         }
         guard var job = jobs[id] else { return }
@@ -611,7 +644,13 @@ public actor DownloadEngine {
             job.activity = nil
             job.state = .downloading
             itemSource[id] = item.webpageURL
+            itemInWork[id] = item.id
             important = true
+        case let .listEnd(list):
+            // The albums of a Releases tab report theirs, too: those are its entries.
+            let entries = job.expectedEntryIDs ?? []
+            if ![list.id, list.webpageURL].contains(where: { $0.map(entries.contains) ?? false }) { sawListEnd.insert(id) }
+            return
         case let .progress(progress):
             sawProgress.insert(id)
             job.fraction = progress.fraction
@@ -631,6 +670,9 @@ public actor DownloadEngine {
         case let .done(done):
             let format = ArgumentBuilder.effectiveFormat(for: job.request)
             let verdict = done.quality(for: format)
+            failuresInARow[id] = nil
+            itemInWork[id] = nil
+            job.failures.removeAll { $0.itemID != nil && $0.itemID == done.id }
             var filepath = done.filepath ?? ""
             if !filepath.isEmpty { filepath = place(filepath, itemID: done.id, page: itemSource[id], of: job) }
             logs[id, default: JobLog()].append("[done] \(filepath.isEmpty ? "?" : filepath)")
@@ -671,9 +713,12 @@ public actor DownloadEngine {
         case let .log(log):
             guard log.level == .error, !pauseRequested.contains(id), !cancelRequested.contains(id), !removeRequested.contains(id),
                   let diagnosis = ErrorInterpreter.diagnose(line: line) else { break }
+            let item = diagnosis.itemID ?? itemInWork.removeValue(forKey: id)
+            // The newest word about an item counts.
+            job.failures.removeAll { $0.itemID != nil && $0.itemID == item }
             if diagnosis.countsAsSkipped {
                 // A resumed run meets the same private video again: count it once.
-                if let item = diagnosis.itemID {
+                if let item {
                     if !(job.skippedIDs ?? []).contains(item) {
                         job.skippedIDs = (job.skippedIDs ?? []) + [item]
                         job.skipped += 1
@@ -682,7 +727,8 @@ public actor DownloadEngine {
                     job.skipped += 1
                 }
             } else {
-                job.failures.append(ItemFailure(itemID: diagnosis.itemID, diagnosis: diagnosis))
+                job.failures.append(ItemFailure(itemID: item, diagnosis: diagnosis))
+                failuresInARow[id] = diagnosis.kind.stopsEverything ? (failuresInARow[id] ?? 0) + 1 : nil
             }
             important = true
         }
@@ -754,7 +800,10 @@ public actor DownloadEngine {
     private func finish(_ id: UUID, exit: ProcessExit?, launchFailure: Diagnosis?) {
         if running.removeValue(forKey: id) != nil { keepAwake.end() }
         itemSource[id] = nil
+        itemInWork[id] = nil
         let lines = runLines.removeValue(forKey: id) ?? []
+        let reachedEnd = sawListEnd.remove(id) != nil
+        let stoppedByOneReason = (failuresInARow.removeValue(forKey: id) ?? 0) >= 2
         if removeRequested.remove(id) != nil || jobs[id] == nil {
             pauseRequested.remove(id)
             cancelRequested.remove(id)
@@ -764,7 +813,6 @@ public actor DownloadEngine {
         }
         guard var job = jobs[id] else { return }
         adoptLeftovers(in: &job)
-        job.retryIDs = nil
         job.fraction = nil
         job.speed = nil
         job.eta = nil
@@ -804,19 +852,33 @@ public actor DownloadEngine {
             }
             removeTempFolder(id)
         } else {
-            let diagnosis = ErrorInterpreter.diagnose(lines: lines)
-            job.diagnosis = diagnosis
             let errors = lines.filter { LogLine($0).level == .error }
-            let onlySkips = !errors.isEmpty && errors.allSatisfy { ErrorInterpreter.diagnose(line: $0)?.countsAsSkipped == true }
-            if job.request.kind.isCollection && onlySkips {
+            // Killed, or a crash of its own: whatever it did say before isn't the reason.
+            let stopped = exit?.signaled == true || errors.isEmpty
+            let reason = ErrorInterpreter.diagnose(lines: lines)
+            let diagnosis = !stopped || reason?.kind.stopsEverything == true ? reason
+                : Diagnosis(kind: .other, line: "ERROR: yt-dlp stopped unexpectedly. Try again; if it keeps happening, the log says more.")
+            job.diagnosis = diagnosis
+            let isList = job.request.kind.isCollection || job.request.kind == .search
+            let onlySkips = errors.allSatisfy { ErrorInterpreter.diagnose(line: $0)?.countsAsSkipped == true }
+            if !stopped, isList, reachedEnd, onlySkips {
                 // Private or upcoming items only: the list itself went fine.
                 job.state = .done
                 job.finishedAt = now()
                 removeTempFolder(id)
             } else if !retryIfUseful(&job, diagnosis) {
-                job.state = job.finished.isEmpty ? .failed : .done
+                // A list that ran to its end is done, with its problems listed.
+                let isDone = !stopped && !job.finished.isEmpty && (isList ? reachedEnd && !stoppedByOneReason : true)
+                job.state = isDone ? .done : .failed
                 job.finishedAt = now()
             }
+        }
+        // Heard nothing about an item that failed before, although the whole list ran: it isn't there any more.
+        if reachedEnd || exit?.status == 0, job.state == .done, job.retryIDs == nil, sawItems.contains(id) { job.failures.removeAll { $0.pending == true } }
+        if job.state == .done { job.diagnosis = job.failures.isEmpty ? nil : job.diagnosis ?? job.failures.last?.diagnosis }
+        if job.state.isFinished {
+            for index in job.failures.indices { job.failures[index].pending = nil }
+            if job.state != .failed { job.retryIDs = nil }
         }
         store(job, force: true)
         saveLog(id)
@@ -843,7 +905,7 @@ public actor DownloadEngine {
         job.retryCounts = (job.retryCounts ?? [:]).merging([kind.rawValue: used + 1]) { _, new in new }
         job.retries += 1
         job.state = .queued
-        job.failures = []
+        Self.reopenFailures(&job)
         return true
     }
 

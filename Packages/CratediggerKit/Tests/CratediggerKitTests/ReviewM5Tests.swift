@@ -308,3 +308,287 @@ struct ReviewM5FileTests {
         #expect(Redownload.request(for: item, in: single, as: .mp3, options: DownloadOptions(), files: files)?.literalTags == nil)
     }
 }
+
+@Suite("M5 review: lists")
+struct ReviewM5ListTests {
+    static let ids = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd", "eeeeeeeeeee"]
+    static let end = #"echo 'YTDLP_LIST {"id": "PLx", "webpage_url": "https://www.youtube.com/playlist?list=PLx"}'"#
+
+    static func item(_ id: String, _ index: Int = 1, of count: Int = 5) -> String {
+        "echo 'YTDLP_ITEM {\"id\": \"\(id)\", \"title\": \"\(id)\", \"playlist_index\": \(index), \"n_entries\": \(count)}'"
+    }
+
+    static func error(_ id: String, _ text: String = "Unable to download webpage: HTTP Error 503: Service Unavailable") -> String {
+        "echo 'ERROR: [youtube] \(id): \(text)' >&2"
+    }
+
+    private func engine(_ fake: FakeYtDlp, _ paths: AppPaths) -> DownloadEngine {
+        DownloadEngine(settings: EngineSettings(tools: fake.tools, paths: paths, coverHookExecutable: "/usr/bin/true", hardwareAV1: false))
+    }
+
+    private func playlist(_ paths: AppPaths, max: Int? = nil) -> JobRequest {
+        var request = singleRequest(paths, url: "https://www.youtube.com/playlist?list=PLx", kind: .playlist, items: 5)
+        request.options.filters.maxDownloads = max
+        return request
+    }
+
+    private func runs(_ fake: FakeYtDlp) throws -> [String] {
+        try String(contentsOf: fake.folder.appending(path: "args.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
+    }
+
+    // MARK: 5 Retry
+
+    @Test func aFailedListingIsTriedAgainAsAWhole() async throws {
+        let fake = try FakeYtDlp("""
+        echo "$@" >> "$dir/args.txt"
+        if [ ! -f "$dir/online" ]; then
+          echo 'ERROR: [youtube:tab] @discodelic: Unable to download webpage: HTTP Error 503: Service Unavailable' >&2
+          exit 1
+        fi
+        case "$*" in *--match-filters*) \(Self.end); exit 0;; esac
+        \(Self.item("aaaaaaaaaaa"))
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        \(Self.end)
+        exit 0
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let id = await engine.enqueue(singleRequest(paths, url: "https://www.youtube.com/@discodelic/videos", kind: .channel, items: 5), title: "Channel",
+                                      expectedEntryIDs: Self.ids)
+        #expect(await engine.waitForCompletion(of: id)?.state == .failed)
+        FileManager.default.createFile(atPath: fake.folder.appending(path: "online").path, contents: nil)
+        await engine.retry(id)
+        let job = try #require(await engine.waitForCompletion(of: id))
+        #expect(job.state == .done && job.finished.count == 1 && job.failures.isEmpty && job.diagnosis == nil)
+        #expect(try runs(fake).last?.contains("--match-filters") == false)
+    }
+
+    @Test func onlyListsThatRanThroughRetryTheirFailedItems() async throws {
+        let fake = try FakeYtDlp("""
+        echo "$@" >> "$dir/args.txt"
+        trap 'echo "ERROR: Interrupted by user" >&2; exit 1' INT
+        [ ! -f "$dir/second" ] || { \(Self.end); exit 0; }
+        touch "$dir/second"
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        \(Self.error("bbbbbbbbbbb"))
+        \(Self.item("ccccccccccc", 3))
+        sleep 30 & wait $!
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let id = await engine.enqueue(playlist(paths), title: "List", expectedEntryIDs: Self.ids)
+        _ = try await waitUntil(engine, id) { $0.currentIndex == 3 }
+        await engine.cancel(id)
+        _ = try await waitUntil(engine, id) { $0.state == .cancelled }
+        await engine.retry(id)
+        let job = try #require(await engine.waitForCompletion(of: id))
+        #expect(try runs(fake).last?.contains("--match-filters") == false) // C, D and E were never tried
+        // Nothing was heard of B: its problem stays on the list.
+        #expect(job.state == .done && job.failures.map(\.itemID) == ["bbbbbbbbbbb"] && job.failures.first?.pending == nil)
+    }
+
+    @Test func aListOfListsIsTriedAgainAsAWhole() async throws {
+        let fake = try FakeYtDlp("""
+        echo "$@" >> "$dir/args.txt"
+        \(Self.item("aaaaaaaaaaa"))
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        echo 'YTDLP_LIST {"id": "OLAK5uy_a", "webpage_url": "https://www.youtube.com/playlist?list=OLAK5uy_a"}'
+        if [ ! -f "$dir/second" ]; then
+        touch "$dir/second"
+        \(Self.error("bbbbbbbbbbb"))
+        else
+        \(Self.item("bbbbbbbbbbb"))
+        \(FakeYtDlp.done("bbbbbbbbbbb", "b.m4a"))
+        fi
+        echo 'YTDLP_LIST {"id": "UCx", "webpage_url": "https://www.youtube.com/@x/releases"}'
+        [ "$(ls "$dir" | grep -c b.m4a)" = 1 ]
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let id = await engine.enqueue(singleRequest(paths, url: "https://www.youtube.com/@x/releases", kind: .artistReleases, items: 3), title: "Releases",
+                                      expectedEntryIDs: ["OLAK5uy_a", "OLAK5uy_b", "OLAK5uy_c"])
+        let first = try #require(await engine.waitForCompletion(of: id))
+        #expect(first.state == .done && first.failures.map(\.itemID) == ["bbbbbbbbbbb"])
+        await engine.retry(id)
+        let second = try #require(await engine.waitForCompletion(of: id))
+        #expect(second.state == .done && second.failures.isEmpty && second.finished.count == 2)
+        #expect(try runs(fake).last?.contains("--match-filters") == false)
+    }
+
+    @Test func aPausedRetryGoesOnWithTheFailedItems() async throws {
+        let fake = try FakeYtDlp("""
+        echo "$@" >> "$dir/args.txt"
+        trap 'echo "ERROR: Interrupted by user" >&2; exit 1' INT
+        case "$*" in *'^(ccccccccccc)$'*)
+        \(Self.item("ccccccccccc", 3))
+        [ -f "$dir/second" ] || { touch "$dir/second"; sleep 30 & wait $!; }
+        \(FakeYtDlp.done("ccccccccccc", "c.m4a"))
+        \(Self.end)
+        exit 0;; esac
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        \(FakeYtDlp.done("bbbbbbbbbbb", "b.m4a"))
+        \(Self.error("ccccccccccc", "Unable to download webpage: HTTP Error 404: Not Found"))
+        exit 101
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let id = await engine.enqueue(playlist(paths, max: 2), title: "List", expectedEntryIDs: Self.ids)
+        _ = await engine.waitForCompletion(of: id)
+        await engine.retry(id)
+        let running = try await waitUntil(engine, id) { $0.currentIndex == 3 }
+        #expect(running.failures.first?.pending == true && running.settledCount == 2) // being tried: not settled
+        await engine.pause(id)
+        let paused = try await waitUntil(engine, id) { $0.state == .paused }
+        #expect(paused.retryIDs == ["ccccccccccc"] && paused.failures.count == 1)
+        await engine.resume(id)
+        let job = try await waitUntil(engine, id) { $0.state.isFinished }
+        #expect(job.state == .done && job.finished.count == 3 && job.failures.isEmpty && job.retryIDs == nil)
+    }
+
+    @Test func anAutomaticSecondTryRemembersWhatItIsFor() async throws {
+        let fake = try FakeYtDlp("""
+        echo "$@" >> "$dir/args.txt"
+        case "$*" in *'^(bbbbbbbbbbb)$'*) \(Self.error("bbbbbbbbbbb", "Unable to download API page: The read operation timed out")); exit 1;; esac
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        \(Self.error("bbbbbbbbbbb", "Unable to download webpage: HTTP Error 404: Not Found"))
+        exit 101
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let id = await engine.enqueue(playlist(paths, max: 1), title: "List", expectedEntryIDs: Self.ids)
+        _ = await engine.waitForCompletion(of: id)
+        await engine.retry(id)
+        for attempt in 1...2 {
+            let waiting = try await waitUntil(engine, id) { $0.retryCounts?["network"] == attempt && $0.state == .queued }
+            #expect(waiting.retryIDs == ["bbbbbbbbbbb"])
+            await engine.resume(id)
+        }
+        let job = try await waitUntil(engine, id) { $0.state.isFinished }
+        #expect(job.state == .failed && job.failures.map(\.diagnosis.kind) == [.network])
+        #expect(try runs(fake).count == 4 && runs(fake).dropFirst().allSatisfy { $0.contains("^(bbbbbbbbbbb)$") })
+        // Trying again asks for the same item, not for "one more of the list".
+        await engine.retry(id)
+        _ = try await waitUntil(engine, id) { $0.retryCounts?["network"] == 1 }
+        #expect(try runs(fake).last?.contains("^(bbbbbbbbbbb)$") == true)
+    }
+
+    @Test func errorsWithoutAnIDBelongToTheItemInWork() async throws {
+        let fake = try FakeYtDlp("""
+        \(Self.item("aaaaaaaaaaa"))
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        \(Self.item("bbbbbbbbbbb", 2))
+        echo 'ERROR: unable to download video data: HTTP Error 403: Forbidden' >&2
+        \(Self.end)
+        exit 1
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let job = try #require(await engine.waitForCompletion(of: await engine.enqueue(playlist(paths), title: "List", expectedEntryIDs: Self.ids)))
+        #expect(job.state == .done && job.failures.map(\.itemID) == ["bbbbbbbbbbb"] && job.diagnosis?.action == .updateYtDlp)
+    }
+
+    // MARK: 6 half-way
+
+    @Test(arguments: ["kill -KILL $$", "echo 'Traceback (most recent call last):' >&2; echo \"KeyError: 'filepath'\" >&2; exit 1"])
+    func aListThatDiesIsNotDone(how: String) async throws {
+        let fake = try FakeYtDlp("""
+        \(Self.item("aaaaaaaaaaa", 1, of: 243))
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        \(Self.item("bbbbbbbbbbb", 2, of: 243))
+        \(how)
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let id = await engine.enqueue(playlist(paths), title: "List", expectedEntryIDs: Self.ids)
+        let job = try #require(await engine.waitForCompletion(of: id))
+        #expect(job.state == .failed && job.finished.count == 1)
+        #expect(job.diagnosis?.message.hasPrefix("yt-dlp stopped unexpectedly") == true)
+        var running = job
+        running.state = .downloading
+        let notice = try #require(DownloadNotice.between(running, job))
+        #expect(notice.kind == .failed && notice.title == "“List” stopped early" && notice.body.hasSuffix("1 file downloaded."))
+    }
+
+    @Test func aFullDiskStopsTheWholeList() async throws {
+        let fake = try FakeYtDlp("""
+        \(Self.item("aaaaaaaaaaa"))
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        \(Self.item("bbbbbbbbbbb", 2))
+        echo 'ERROR: unable to open for writing: [Errno 28] No space left on device: x.part' >&2
+        \(Self.item("ccccccccccc", 3))
+        echo 'ERROR: unable to open for writing: [Errno 28] No space left on device: y.part' >&2
+        \(Self.end)
+        exit 1
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let job = try #require(await engine.waitForCompletion(of: await engine.enqueue(playlist(paths), title: "List", expectedEntryIDs: Self.ids)))
+        #expect(job.state == .failed && job.diagnosis?.kind == .diskFull && job.finished.count == 1)
+        #expect(job.failures.compactMap(\.itemID) == ["bbbbbbbbbbb", "ccccccccccc"])
+    }
+
+    /// The listing breaks off: the items after it were never tried.
+    @Test func aListThatBreaksOffIsNotDone() async throws {
+        let fake = try FakeYtDlp("""
+        \(Self.item("aaaaaaaaaaa"))
+        \(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))
+        echo 'ERROR: [youtube:tab] PLx: Unable to download API page: HTTP Error 500: Internal Server Error' >&2
+        exit 1
+        """)
+        let paths = try freshPaths()
+        let engine = engine(fake, paths)
+        let job = try #require(await engine.waitForCompletion(of: await engine.enqueue(playlist(paths), title: "List", expectedEntryIDs: Self.ids)))
+        #expect(job.state == .failed && job.finished.count == 1)
+        // One item alone never fails the list.
+        let one = try FakeYtDlp("\(FakeYtDlp.done("aaaaaaaaaaa", "a.m4a"))\n\(Self.error("bbbbbbbbbbb", "HTTP Error 403: Forbidden"))\n\(Self.end)\nexit 1")
+        let second = self.engine(one, try freshPaths())
+        let done = try #require(await second.waitForCompletion(of: await second.enqueue(playlist(try freshPaths()), title: "List", expectedEntryIDs: Self.ids)))
+        #expect(done.state == .done && done.failures.count == 1)
+    }
+
+    // MARK: 7 lists without IDs
+
+    /// What yt-dlp 2026.11.23 says about https://c418.bandcamp.com/music (2026-12-01).
+    @Test func bandcampDiscographiesHaveLinksInsteadOfIDs() throws {
+        let collector = ProbeService.EntryCollector()
+        #expect(collector.accept(#"{"url": "https://c418.bandcamp.com/album/wanderstop-fm"}"#) == 1)
+        #expect(collector.accept(#"{"id": "x", "title": "X", "url": "https://example.com/x"}"#) == 2)
+        #expect(collector.accept(#"{"title": "nothing to go by"}"#) == nil)
+        let entries = collector.result().0
+        #expect(entries.map(\.id) == ["https://c418.bandcamp.com/album/wanderstop-fm", "x"])
+        #expect(entries.map(\.title) == ["wanderstop fm", "X"])
+        let whole = Data(#"{"_type": "playlist", "id": "c418", "title": "Discography of c418", "entries": [{"_type": "url", "url": "https://c418.bandcamp.com/album/dief"}]}"#.utf8)
+        guard case let .collection(list) = try ProbeParser.parse(whole) else { Issue.record("not a list"); return }
+        #expect(list.entries.map(\.id) == ["https://c418.bandcamp.com/album/dief"])
+    }
+
+    /// Checked with yt-dlp 2026.11.23: exactly the picked album's tracks pass.
+    @Test func picksByLink() {
+        var filters = FilterOptions()
+        filters.selectedIDs = ["https://c418.bandcamp.com/album/dief"]
+        filters.minDuration = 60
+        let pattern = #"'^(https://c418\.bandcamp\.com/album/dief)$'"#
+        #expect(MatchFilters.expressions(for: filters, listOfLists: true) == ["url~=\(pattern)", "duration>=60&playlist_webpage_url~=\(pattern)"])
+        #expect(MatchFilters.expressions(for: filters, listOfLists: false) == ["duration>=60&original_url~=\(pattern)"])
+        filters.selectedIDs?.append("x")
+        #expect(MatchFilters.expressions(for: filters, listOfLists: false) == ["duration>=60&id~='^(x)$'", "duration>=60&original_url~=\(pattern)"])
+    }
+
+    // MARK: 12 the list's name
+
+    @Test func aListWithoutItsTitleIsAskedAgain() async throws {
+        let fake = try FakeYtDlp("""
+        case "$*" in
+        *"-I 0"*) exit 1;;
+        *--lazy-playlist*) echo '{"id": "aaaaaaaaaaa", "title": "A"}'; exit 0;;
+        *) [ -f "$dir/broken" ] && { echo 'ERROR: [youtube:tab] @x: Unable to download API page: timed out' >&2; exit 1; }
+           echo '{"_type": "playlist", "id": "UCx", "title": "Disco Delic - Videos", "channel": "Disco Delic", "entries": [{"id": "aaaaaaaaaaa"}]}'; exit 0;;
+        esac
+        """)
+        let url = try #require(URL(string: "https://www.youtube.com/@x/videos"))
+        guard case let .collection(list) = try await ProbeService(tools: fake.tools).probe(url, kind: .channel) else { Issue.record("not a list"); return }
+        #expect(list.title == "Disco Delic - Videos" && list.entries.count == 1)
+        FileManager.default.createFile(atPath: fake.folder.appending(path: "broken").path, contents: nil)
+        await #expect(throws: ProbeError.self) { try await ProbeService(tools: fake.tools).probe(url, kind: .channel) }
+    }
+}

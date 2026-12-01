@@ -186,16 +186,16 @@ Fixed, with tests in `ReviewM5Tests.swift` (273 tests green, Debug build clean; 
 - [x] 2 Download Again could replace a file with another item of the same page → `onlyID`; a single job that ends without any item is failed
 - [x] 3 "Choose Another Folder…" skipped the checks → `JobRequest.moved(to:)`, `engine.retry(_:in:)` (own sub-folder, archive entries come along)
 - [x] 4 Name check failed open → no longer needed for safety; only asks before replacing
-- [x] 11 Download Again lost album, album artist, track → `literalTags` (to verify with real yt-dlp)
+- [x] 11 Download Again lost album, album artist, track → `literalTags` (checked with yt-dlp 2026.11.23, backslashes, quotes and a leading dash included)
+- [x] 5 Retry of lists did nothing and said Done → only the failed items of a list that ran to its end, else the whole list; failures stay listed (`pending`) until there is an answer about their item; `retryIDs` survive pause, quit and automatic retries
+- [x] 6 A list that died half-way was reported done → yt-dlp reports the end of each list (`YTDLP_LIST`); killed/crashed, broken-off, or one reason for everything (full disk, bot check …) = failed, with its button
+- [x] 7 Bandcamp discographies lost all entries → links stand in for missing IDs (c418.bandcamp.com/music: 25 releases; picking one album by link checked with yt-dlp)
+- [x] 12 Title request failed → folder "videos": the whole list is asked for once more, then it is an error
 
-To do (findings 5–10, 12–15):
-- [ ] 5 Retry of lists: only failure IDs that are in `expectedEntryIDs`, never for lists of lists or cancelled lists, else the whole list; keep `retryIDs` until a run really ended (pause, quit, automatic retry); keep failures until their item is done; never clear them when no item was seen
-- [ ] 6 A list that dies half-way (killed, traceback, disk full, tool or permission errors, bot check) is reported done → `.failed` with its message; diagnosis button for partly done lists too (`QueueListView.help`)
-- [ ] 7 Bandcamp discographies: entries without an id are dropped in `EntryCollector.accept` → id = url, picks by URL (`url~=` / `playlist_webpage_url~=`); check with https://c418.bandcamp.com/music
+To do (findings 8–10, 13–15):
 - [ ] 8 Return right after pasting downloads the previous link and clears the new one → `detectedText` + `pendingDownload`
 - [ ] 9 Hide/Hide Others removes the Dock icon → no policy change while `NSApp.isHidden`
 - [ ] 10 Quitting is refused while a sheet or question is open → `preventsApplicationTerminationWhenModal = false`
-- [ ] 12 Title request failed → list goes into a folder "videos": try the head once more, then fail
 - [ ] 13 Menu bar/hotkey lose links silently → queue quick adds, show the result in the panel, sound without notifications
 - [ ] 14 Two copies can share one home → lock file; `scripts/run.sh` with a test home
 - [ ] 15 Minor: ✕ during "Adding…" cancels; `ProcessHandle.forceStop` before the pid; notification Retry only if possible; redaction gaps; InputCheck ("1,500K", "Mbps", IPv6, `socks://`); Show in Finder with many folders; `Notifier.tell` never asks for permission; CommitField takes Reset while focused; tool repair waits for a running update, Homebrew advice for Deno

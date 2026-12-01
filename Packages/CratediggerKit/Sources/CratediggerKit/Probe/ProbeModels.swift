@@ -189,11 +189,7 @@ public enum ProbeParser {
             id: string(json, "id") ?? "",
             title: string(json, "title") ?? "Untitled",
             entryCount: double(json, "playlist_count").map { Int($0) } ?? entries.count,
-            entries: entries.compactMap { entry in
-                guard let id = string(entry, "id") else { return nil }
-                return ProbeEntry(id: id, title: string(entry, "title"), duration: double(entry, "duration"),
-                                  url: string(entry, "url").flatMap(URL.init(string:)))
-            }
+            entries: entries.compactMap(entry)
         )
         collection.uploader = string(json, "uploader")
         collection.channel = string(json, "channel")
@@ -205,6 +201,15 @@ public enum ProbeParser {
             (string($0, "_type") == "url" && (string($0, "ie_key") ?? "").hasSuffix("Tab")) || $0["entries"] != nil
         }
         return collection
+    }
+
+    /// Some lists give no IDs and titles (Bandcamp discographies): the link stands in for them.
+    static func entry(_ json: [String: Any]) -> ProbeEntry? {
+        let link = string(json, "url")
+        guard let id = string(json, "id") ?? link else { return nil }
+        let url = link.flatMap(URL.init(string:))
+        let title = string(json, "title") ?? (id == link ? url?.lastPathComponent.replacingOccurrences(of: "-", with: " ") : nil)
+        return ProbeEntry(id: id, title: title, duration: double(json, "duration"), url: url)
     }
 
     // MARK: - Helpers

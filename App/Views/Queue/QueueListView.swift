@@ -133,7 +133,7 @@ struct JobRow: View {
                     .popover(isPresented: $showsFailures, arrowEdge: .bottom) { FailureList(job: job) }
                     .help("Which items didn't work, and why")
             }
-            if job.state == .failed, let diagnosis = job.diagnosis {
+            if let diagnosis = job.diagnosis, job.state == .failed || (job.state == .done && diagnosis.action != .copyLog) {
                 ErrorActionButton(diagnosis: diagnosis, job: job)
             }
             if job.state == .done, job.finished.contains(where: { $0.playable == false }) {

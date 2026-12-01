@@ -3,20 +3,32 @@ import Foundation
 /// Turns `FilterOptions` into yt-dlp `--match-filters` expressions.
 /// Conditions are AND-ed with "&"; several `--match-filters` options are OR-ed.
 public enum MatchFilters {
-    /// One expression, or two for a list of lists (Releases tab): the albums themselves pass
-    /// by the first one, their tracks by the second (verified with yt-dlp 2026.11.23; a track
-    /// never matches an album's ID).
+    /// What passes: the conditions and, if items were picked, only those. A list of lists
+    /// (Releases tab) needs two expressions: the albums themselves pass by the first one, their
+    /// tracks by the second (verified with yt-dlp 2026.11.23; a track never matches an album's
+    /// ID). Picks are IDs, or links where a list gives no IDs (Bandcamp discographies).
     public static func expressions(for filters: FilterOptions, listOfLists: Bool) -> [String] {
-        guard listOfLists else { return expression(for: filters).map { [$0] } ?? [] }
-        var tracks = filters
-        tracks.selectedIDs = nil
-        let conditions = expression(for: tracks)
-        guard let ids = filters.selectedIDs else { return conditions.map { ["!formats", $0] } ?? [] }
-        let picked = "^(\(ids.map(regexEscape).joined(separator: "|")))$"
-        return ["id~=" + quoted(picked), [conditions, "playlist_id~=" + quoted(picked)].compactMap { $0 }.joined(separator: "&")]
+        var rest = filters
+        rest.selectedIDs = nil
+        let conditions = expression(for: rest)
+        guard let picks = filters.selectedIDs else {
+            guard let conditions else { return [] }
+            return listOfLists ? ["!formats", conditions] : [conditions]
+        }
+        let links = picks.filter { $0.contains("://") }, ids = picks.filter { !$0.contains("://") }
+        func anyOf(_ values: [String], _ field: String) -> [String] {
+            values.isEmpty ? [] : ["\(field)~=" + quoted("^(\(values.map(regexEscape).joined(separator: "|")))$")]
+        }
+        func tracks(_ picked: [String]) -> [String] { picked.map { [conditions, $0].compactMap { $0 }.joined(separator: "&") } }
+        guard !picks.isEmpty else { return ["id~='^()$'"] }
+        if listOfLists {
+            return anyOf(ids, "id") + anyOf(links, "url") + tracks(anyOf(ids, "playlist_id") + anyOf(links, "playlist_webpage_url"))
+        }
+        return tracks(anyOf(ids, "id") + anyOf(links, "original_url"))
     }
 
-    public static func expression(for filters: FilterOptions) -> String? {
+    /// Dates, lengths and titles.
+    static func expression(for filters: FilterOptions) -> String? {
         var parts: [String] = []
         if let date = filters.uploadedOnOrAfter, isDate(date) { parts.append("upload_date>=\(date)") }
         if let date = filters.uploadedOnOrBefore, isDate(date) { parts.append("upload_date<=\(date)") }
@@ -27,10 +39,6 @@ public enum MatchFilters {
         }
         if let text = filters.titleExcludes?.trimmingCharacters(in: .whitespaces), !text.isEmpty {
             parts.append("title!~=" + quoted("(?i)" + regexEscape(text)))
-        }
-        if let ids = filters.selectedIDs {
-            let alternatives = ids.map(regexEscape).joined(separator: "|")
-            parts.append("id~=" + quoted("^(\(alternatives))$"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: "&")
     }

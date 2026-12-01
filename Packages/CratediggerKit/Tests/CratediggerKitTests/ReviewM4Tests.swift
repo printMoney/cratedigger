@@ -327,7 +327,7 @@ struct ReviewM4FileTests {
         let engine = DownloadEngine(settings: settings(fake, paths))
         var request = singleRequest(paths, url: "https://www.youtube.com/playlist?list=PLx", kind: .playlist, items: 9)
         request.options.filters.maxDownloads = 2
-        let id = await engine.enqueue(request, title: "List")
+        let id = await engine.enqueue(request, title: "List", expectedEntryIDs: ["a", "b", "c", "d"])
         let first = try #require(await engine.waitForCompletion(of: id))
         #expect(first.finished.count == 2 && first.failures.map(\.itemID) == ["c"])
         await engine.retry(id)

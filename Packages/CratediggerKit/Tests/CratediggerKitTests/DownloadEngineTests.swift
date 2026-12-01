@@ -83,6 +83,7 @@ struct DownloadEngineTests {
         \(FakeYtDlp.done("b", "b.m4a"))
         echo 'YTDLP_ITEM {"id": "c", "title": "C", "playlist_index": 3, "n_entries": 3}'
         echo 'ERROR: [youtube] ccccccccccc: Unable to download webpage: HTTP Error 404: Not Found' >&2
+        echo 'YTDLP_LIST {"id": "PLx"}'
         exit 1
         """)
         let (engine, paths) = try fake.engine()

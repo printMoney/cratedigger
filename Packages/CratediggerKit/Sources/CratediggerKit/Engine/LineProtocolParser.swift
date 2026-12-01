@@ -11,6 +11,7 @@ public enum ProtocolEvent: Sendable, Equatable {
     case progress(DownloadProgress)
     case postprocess(PostprocessStep)
     case done(ItemDone)
+    case listEnd(ListEnd)
     case log(LogLine)
 }
 
@@ -222,6 +223,28 @@ public struct ItemDone: Sendable, Equatable, Decodable {
     }
 }
 
+/// `YTDLP_LIST`: a list was worked through to its end (albums of a Releases tab report theirs, too).
+public struct ListEnd: Sendable, Equatable, Decodable {
+    public var id: String?
+    public var webpageURL: String?
+
+    public init(id: String? = nil, webpageURL: String? = nil) {
+        self.id = id
+        self.webpageURL = webpageURL
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case webpageURL = "webpage_url"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.flexibleString(.id)
+        webpageURL = c.flexibleString(.webpageURL)
+    }
+}
+
 /// Any other line: kept in the job log (last 500 lines) and fed to `ErrorInterpreter`.
 public struct LogLine: Sendable, Equatable {
     public enum Level: String, Sendable, Equatable {
@@ -266,6 +289,7 @@ public enum LineProtocolParser {
     static let progressPrefix = "YTDLP_PROGRESS "
     static let postprocessPrefix = "YTDLP_PP "
     static let donePrefix = "YTDLP_DONE "
+    static let listPrefix = "YTDLP_LIST "
 
     public static func parse(_ rawLine: String) -> ProtocolEvent {
         let line = rawLine.trimmingCharacters(in: .newlines)
@@ -273,6 +297,7 @@ public enum LineProtocolParser {
         if let event = decode(line, prefix: postprocessPrefix, as: PostprocessStep.self) { return .postprocess(event) }
         if let event = decode(line, prefix: itemPrefix, as: ItemStart.self) { return .item(event) }
         if let event = decode(line, prefix: donePrefix, as: ItemDone.self) { return .done(event) }
+        if let event = decode(line, prefix: listPrefix, as: ListEnd.self) { return .listEnd(event) }
         return .log(LogLine(line))
     }
 

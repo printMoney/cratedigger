@@ -23,7 +23,8 @@ struct ArgumentBuilderTests {
     /// SPEC Appendix B, argument for argument.
     @Test func appendixBChannelArchiveM4A() throws {
         let args = try ArgumentBuilder.arguments(for: Golden.request(.m4a, .channel), context: Golden.context)
-        // Appendix B plus "--ignore-config" (M3 review: a user's own yt-dlp config must not apply).
+        // Appendix B plus "--ignore-config" (M3 review: a user's own yt-dlp config must not apply)
+        // and the end-of-list line (M5 review: a list that stopped half-way looked finished).
         let expected: [String] = [
             "--ignore-config",
             "--newline", "--progress", "--progress-delta", "0.5", "--color", "never",
@@ -31,6 +32,7 @@ struct ArgumentBuilderTests {
             "--progress-template", "postprocess:YTDLP_PP %(progress.{status,postprocessor})j",
             "--print", "before_dl:YTDLP_ITEM %(.{id,title,playlist_index,n_entries,webpage_url,duration,channel})j",
             "--print", "after_move:YTDLP_DONE %(.{id,title,filepath,ext,acodec,vcodec,format_id,abr})j",
+            "--print", "playlist:YTDLP_LIST %(.{id,webpage_url})j",
             "--ffmpeg-location", "/TOOLS/ffmpeg", "--js-runtimes", "deno:/TOOLS/deno",
             "-P", "temp:/HOME/Library/Caches/io.github.USER.cratedigger/partial/JOB_ID",
             "-P", "/HOME/Music/Cratedigger/Discos Viajantes",

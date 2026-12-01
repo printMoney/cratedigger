@@ -47,8 +47,11 @@ public struct DownloadNotice: Sendable, Equatable {
         case .done:
             return DownloadNotice(kind: .finished, jobID: new.id, title: new.title, body: summary(new))
         case .failed:
-            return DownloadNotice(kind: .failed, jobID: new.id, title: "Couldn't download “\(new.title)”",
-                                  body: new.diagnosis?.message ?? "Open Cratedigger to see why.")
+            let reason = new.diagnosis?.message ?? "Open Cratedigger to see why."
+            guard new.finished.isEmpty else {
+                return DownloadNotice(kind: .failed, jobID: new.id, title: "“\(new.title)” stopped early", body: "\(reason) \(files(new)).")
+            }
+            return DownloadNotice(kind: .failed, jobID: new.id, title: "Couldn't download “\(new.title)”", body: reason)
         default:
             return nil
         }
@@ -61,8 +64,12 @@ public struct DownloadNotice: Sendable, Equatable {
         if job.finished.count == 1, (job.targetCount ?? 1) <= 1, job.failures.isEmpty {
             return ["Downloaded", job.finished[0].badge].compactMap { $0 }.joined(separator: " · ")
         }
-        var parts = [job.finished.count == 1 ? "1 file downloaded" : "\(job.finished.count.formatted()) files downloaded"]
+        var parts = [files(job)]
         if !job.failures.isEmpty { parts.append("\(job.failures.count.formatted()) failed") }
         return parts.joined(separator: " · ")
+    }
+
+    private static func files(_ job: DownloadJob) -> String {
+        job.finished.count == 1 ? "1 file downloaded" : "\(job.finished.count.formatted()) files downloaded"
     }
 }
