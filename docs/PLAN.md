@@ -232,13 +232,14 @@ Tests: `ReviewFilesTests.swift`; 1, 4 and 8 also proven with the real yt-dlp and
 - [x] CHANGELOG (1.0.0), LICENSE (MIT, printMoney)
 - [x] `scripts/release.sh` → `build/Cratedigger.zip`
 - [x] `.github/workflows/ci.yml` (runner label checked against runner-images)
-- [ ] ASK USER → `gh repo create`, push, `gh release create v1.0.0`
+- [x] ASK USER (four yes, 2026-12-01: clean the old commits, public repo, push, release) → https://github.com/printMoney/cratedigger, release v1.0.0
 - Evidence (2026-12-01):
   - `scripts/release.sh` → `RELEASE OK (1.0.0)`: 310 tests, Release build 0 errors/0 warnings, versions agree (project, `AppInfo.kitVersion`, CHANGELOG), ad-hoc signature, no path from this Mac in the bundle; zip about 2.9 MB, unpacked copy passes `codesign --verify --deep --strict` and shows its window with a test home. It builds in `build/Release.noindex`, so the copy the user runs stays untouched.
   - `scripts/smoke.sh` → `SMOKE OK` (37 checks).
   - Found on the way: the Release binary held 143 paths with the home folder → `DEPLOYMENT_POSTPROCESSING` (Release) strips symbols; the dSYM stays on this Mac.
-  - CI: only the `xcode-27` runner image has Xcode 27 (27.2 selected; default there is 27.1). Not run yet: nothing is pushed.
-  - Personal data (all tracked files and all commits): authors are only the no-reply address; no tokens, home paths, IP addresses or large/unwanted files (binaries are only the screenshots). Two hits, fixed in the files but still in old commits: a first name in a test (2544169), a channel's public contact address in a fixture (8fec49b).
+  - CI: only the `xcode-27` runner image has Xcode 27 (27.2 selected; default there is 27.1). First run: with the first push.
+  - Personal data (all tracked files and all commits): authors are only the no-reply address; no tokens, home paths, IP addresses or large/unwanted files (binaries are only the screenshots). Two hits (a first name in a test, a channel's public contact address in a fixture), removed from the old commits before the first push; final state identical, backup of the old history in `build/history-backup-before-cleanup.bundle`. Also checked: text in all 42 pictures ever committed, IP addresses, tokens, computer names.
+  - Release v1.0.0: `Cratedigger.zip` (3.0 MB, SHA-256 `b290eca1…`), the public download is identical to the verified zip.
 
 ### M8+ Should items (in order)
 - [ ] 1. Subscriptions with scheduled sync (§8)
@@ -262,7 +263,7 @@ Tests: `ReviewFilesTests.swift`; 1, 4 and 8 also proven with the real yt-dlp and
 | [x] 7 | Error interpreter | M1, M3, M4 (buttons) | Every §13 row + "Not found" + "No Videos tab" tested (42 sample lines, incl. real smoke lines); smoke 6 shows the friendly error (M3) |
 | [x] 8 | Menu bar extra, clipboard card, global hotkey | M5 | Checked in-process and by screenshot (`menu-bar-panel.png`, `settings-general.png`); real click and key press confirmed by the user (checklist, M5) |
 | [x] 9 | Library, Settings, notifications, Dock badge, keep-awake | M4, M5 | Library and Settings (M4 screenshots and tests); keep-awake in the engine (M3); Dock badge and progress, notification logic tested, real notifications and Dock confirmed by the user (checklist, M5) |
-| [x] 10 | README + screenshots, LICENSE, CHANGELOG, CLAUDE.md; GitHub repo (after asking) | M7 | Documents and verified release zip (M7 evidence); the GitHub repo waits for the user's OK |
+| [x] 10 | README + screenshots, LICENSE, CHANGELOG, CLAUDE.md; GitHub repo (after asking) | M7 | README with screenshots, LICENSE, CHANGELOG, CLAUDE.md; public repo and release v1.0.0 after the user\'s OK (M7) |
 
 ## Items the brief marks "(verify)" — results go here
 
