@@ -44,6 +44,7 @@ func smokeCommand(_ arguments: [String]) async -> Never {
         ("4", { await smoke.channelArchive(channel) }),
         ("5", { await smoke.playableVideo("https://www.youtube.com/watch?v=jHz9qwFClh4") }),
         ("6", { await smoke.friendlyError("https://example.com/this-is-not-a-video") }),
+        ("7", { await smoke.fileSafety(video) }),
     ]
     for (id, scenario) in all where only.isEmpty || only.contains(id) {
         let begin = Date()
@@ -161,6 +162,7 @@ final class Smoke: @unchecked Sendable {
         let archive = plan.request.archiveFile
         let lines = (try? String(contentsOfFile: archive, encoding: .utf8))?.split(whereSeparator: \.isNewline).count ?? 0
         check("\(name): archive has 3 lines", lines == 3, "\(lines) lines in \(URL(filePath: archive).lastPathComponent)")
+        await downloadAgain(name, job)
         // Re-run as the subscription check (SPEC §8): newest-first, stops at the first archived item.
         do {
             let fresh = try await SubscriptionCheck.newItems(at: plan.request.url, archive: archive, tools: downloader.tools)
@@ -168,6 +170,59 @@ final class Smoke: @unchecked Sendable {
         } catch {
             check("\(name): re-run finds 0 new", false, "\(error)")
         }
+    }
+
+    /// One file of the channel again: same name, same place in the album, nothing else changes.
+    func downloadAgain(_ name: String, _ job: DownloadJob) async {
+        guard var item = job.finished.last, let before = try? await MediaInfo.inspect(URL(filePath: item.filepath), ffprobe: ffprobe) else {
+            check("\(name): Download Again", false, "no file to download again")
+            return
+        }
+        item.tags = before.tags
+        let folder = URL(filePath: item.filepath).deletingLastPathComponent().path
+        let names = Set((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
+        let inode = fileNumber(item.filepath)
+        guard let request = Redownload.request(for: item, in: job, as: .m4a, options: job.request.options),
+              let again = await downloader.engine.waitForCompletion(of: downloader.engine.enqueue(request, title: item.title)), again.state == .done else {
+            check("\(name): Download Again", false, "it didn't finish")
+            return
+        }
+        let after = try? await MediaInfo.inspect(URL(filePath: item.filepath), ffprobe: ffprobe)
+        let same = ["album", "album_artist", "track", "title", "artist"].filter { after?.tags[$0] != before.tags[$0] }
+        check("\(name): Download Again replaces only that file",
+              again.finished.map(\.filepath) == [item.filepath] && fileNumber(item.filepath) != inode
+                  && Set((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []) == names,
+              URL(filePath: item.filepath).lastPathComponent)
+        check("\(name): and keeps its tags", same.isEmpty, same.isEmpty ? "album “\(after?.tags["album"] ?? "-")”, track \(after?.tags["track"] ?? "-")" : "changed: \(same)")
+    }
+
+    private func fileNumber(_ path: String) -> Int? {
+        ((try? FileManager.default.attributesOfItem(atPath: path))?[.systemFileNumber] as? NSNumber)?.intValue
+    }
+
+    /// Files that were there before stay exactly as they are, whatever is downloaded next to them.
+    func fileSafety(_ link: String) async {
+        let name = "7 Existing files"
+        print("== \(name)")
+        let (_, first, detail) = await run(link, format: "m4a", folder: "smoke-safety")
+        guard let first, first.state == .done, let item = first.finished.first else {
+            check(name, false, detail)
+            return
+        }
+        let file = URL(filePath: item.filepath), folder = file.deletingLastPathComponent()
+        let base = file.deletingPathExtension().lastPathComponent
+        // The user's own files: the names yt-dlp would use for its source, video and cover.
+        for ext in ["webm", "mp4", "jpg", "webp"] { try? Data("mine".utf8).write(to: folder.appending(path: "\(base).\(ext)")) }
+        func contents() -> [String: Data] {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            return Dictionary(uniqueKeysWithValues: names.compactMap { name in (try? Data(contentsOf: folder.appending(path: name))).map { (name, $0) } })
+        }
+        let before = contents()
+        for format in ["original", "alac"] { _ = await run(link, format: format, folder: "smoke-safety") }
+        let after = contents()
+        check("\(name): untouched", before.count == 5 && before.allSatisfy { after[$0.key] == $0.value }, "\(before.count) files")
+        check("\(name): the new ones got free names", Set(after.keys).subtracting(before.keys) == ["\(base).opus", "\(base) (ALAC).m4a"]
+              && !after.keys.contains { $0.contains(" ~") }, Set(after.keys).subtracting(before.keys).sorted().joined(separator: ", "))
     }
 
     func playableVideo(_ link: String) async {

@@ -79,6 +79,7 @@ private struct ClipboardCard: View {
                         Text(answer.title).font(.callout.weight(.medium))
                         if !answer.body.isEmpty { Text(answer.body).font(.caption).foregroundStyle(.secondary).lineLimit(3).textSelection(.enabled) }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: answer.isProblem ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(answer.isProblem ? AnyShapeStyle(.orange) : AnyShapeStyle(.green))

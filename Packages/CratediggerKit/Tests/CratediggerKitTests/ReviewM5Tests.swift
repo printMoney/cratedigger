@@ -186,6 +186,11 @@ struct ReviewM5FileTests {
         #expect(try names(in: folder) == ["Song [bbbbbbbbbbb].m4a", "Song.m4a"])
         let runs = try String(contentsOf: fake.folder.appending(path: "args.txt"), encoding: .utf8).split(separator: "\n")
         #expect(runs.last?.contains("--match-filters duration>=60&id!~='^(aaaaaaaaaaa)$'") == true)
+        // A file that was thrown away comes back, as one entry.
+        try FileManager.default.removeItem(at: folder.appending(path: "Song.m4a"))
+        await engine.retry(id)
+        let again = try await waitUntil(engine, id) { $0.state.isFinished && $0.finished.last?.id == "aaaaaaaaaaa" }
+        #expect(again.finished.map(\.id).sorted() == ["aaaaaaaaaaa", "bbbbbbbbbbb"])
     }
 
     /// yt-dlp 2026.11.23 on a name that doesn't fit (2026-12-01): an error for the file, but a

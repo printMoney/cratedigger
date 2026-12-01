@@ -705,8 +705,8 @@ public actor DownloadEngine {
                                     filepath: filepath, ext: done.ext, sourceAudioCodec: done.acodec,
                                     badge: verdict.badge, isReencode: verdict.isReencode, playable: nil,
                                     page: itemSource[id], size: Self.size(of: filepath), finishedAt: now())
-            // Downloaded again: the newer entry is the one that counts.
-            job.finished.removeAll { $0.filepath == filepath }
+            // Downloaded again: the newer entry is the one that counts, also if the old file is gone.
+            job.finished.removeAll { old in old.filepath == filepath || (old.id == item.id && !FileManager.default.fileExists(atPath: old.filepath)) }
             job.finished.append(item)
             if !filepath.isEmpty {
                 let path = filepath

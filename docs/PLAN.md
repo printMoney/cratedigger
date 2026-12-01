@@ -180,26 +180,24 @@ Legend: `[ ]` todo · `[x]` done (with evidence) · `[~]` partly done / deviates
   - [x] Settings ▸ General ▸ Open at login on/off
 - **Resume here next session:** the M5 review (SPEC §0.5; not reviewed yet: everything after b9733cf, so also the M4 review fixes), then M6.
 
-#### M5 review (2026-11-30, frozen b8557fa) — in progress
-Fixed, with tests in `ReviewM5Tests.swift` (273 tests green, Debug build clean; smoke, real-network checks and Release build still to do):
+#### M5 review (2026-11-30, frozen b8557fa): 15 findings, all fixed (2026-12-01)
+Tests in `ReviewM5Tests.swift`; smoke scenario 7 and two checks in scenario 4 are new.
 - [x] 1 A second preset or the user's own files with the same name were converted/deleted by yt-dlp → unique working names, Cratedigger gives the final, free name (`Library/Placement.swift`; jobs with `--exec` keep yt-dlp's names)
 - [x] 2 Download Again could replace a file with another item of the same page → `onlyID`; a single job that ends without any item is failed
 - [x] 3 "Choose Another Folder…" skipped the checks → `JobRequest.moved(to:)`, `engine.retry(_:in:)` (own sub-folder, archive entries come along)
 - [x] 4 Name check failed open → no longer needed for safety; only asks before replacing
-- [x] 11 Download Again lost album, album artist, track → `literalTags` (checked with yt-dlp 2026.11.23, backslashes, quotes and a leading dash included)
 - [x] 5 Retry of lists did nothing and said Done → only the failed items of a list that ran to its end, else the whole list; failures stay listed (`pending`) until there is an answer about their item; `retryIDs` survive pause, quit and automatic retries
 - [x] 6 A list that died half-way was reported done → yt-dlp reports the end of each list (`YTDLP_LIST`); killed/crashed, broken-off, or one reason for everything (full disk, bot check …) = failed, with its button
 - [x] 7 Bandcamp discographies lost all entries → links stand in for missing IDs (c418.bandcamp.com/music: 25 releases; picking one album by link checked with yt-dlp)
+- [x] 8 Return right after pasting downloaded the previous link → the new text counts; a link that isn't known yet starts when it is ("Starts downloading when ready.")
+- [x] 9 Hide / Hide Others removed the Dock icon → kept (checked in the app)
+- [x] 10 Quitting was refused while a sheet or question was open → allowed (checked in the app with the welcome sheet and a question)
+- [x] 11 Download Again lost album, album artist, track → `literalTags` (checked with yt-dlp 2026.11.23, backslashes, quotes and a leading dash included)
 - [x] 12 Title request failed → folder "videos": the whole list is asked for once more, then it is an error
-
-To do (findings 8–10, 13–15):
-- [ ] 8 Return right after pasting downloads the previous link and clears the new one → `detectedText` + `pendingDownload`
-- [ ] 9 Hide/Hide Others removes the Dock icon → no policy change while `NSApp.isHidden`
-- [ ] 10 Quitting is refused while a sheet or question is open → `preventsApplicationTerminationWhenModal = false`
-- [ ] 13 Menu bar/hotkey lose links silently → queue quick adds, show the result in the panel, sound without notifications
-- [ ] 14 Two copies can share one home → lock file; `scripts/run.sh` with a test home
-- [ ] 15 Minor: ✕ during "Adding…" cancels; `ProcessHandle.forceStop` before the pid; notification Retry only if possible; redaction gaps; InputCheck ("1,500K", "Mbps", IPv6, `socks://`); Show in Finder with many folders; `Notifier.tell` never asks for permission; CommitField takes Reset while focused; tool repair waits for a running update, Homebrew advice for Deno
-- [ ] Then: `scripts/test.sh`, Release build (close the user's idle app first), smoke 33/33 plus a "second preset keeps the first file" check, screenshots, CLAUDE.md gotchas
+- [x] 13 Menu bar/hotkey lost links silently → several at once, the answer stays in the panel, a sound without notifications, never twice in the queue (checked in the app with three links at once)
+- [x] 14 Two copies could share one home → lock file; the second one brings the first to the front (checked); `scripts/run.sh` uses a test home
+- [x] 15 ✕ during "Adding…" cancels; processes stopped before they exist never run; a notification's Retry only if possible, and after the list is loaded; no passwords in messages, `-psecret`, `--passw`, proxies with "@"; "1,500K" and "Mbps" are refused, IPv6 and `socks://` proxies allowed; Show in Finder opens one window; the hotkey never asks for permission; Reset reaches a field that is being edited; tool repair waits for a running update, with Homebrew advice for Deno
+- [x] Found on the way: names too long for the disk stopped a whole list (yt-dlp crashes on the cover) → tried again with shorter names
 
 ### M6 Polish — proof: before/after screenshots
 - [ ] Liquid Glass review (glass only on floating controls, no glass on content or glass-on-glass)

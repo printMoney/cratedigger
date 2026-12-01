@@ -170,7 +170,7 @@ private struct ProbingCard: View {
             } else {
                 Text("Looking at this \(classification.kindLabel)…")
             }
-            if app.field.startsWhenReady { Text("The download starts as soon as it's known.") }
+            if app.field.startsWhenReady { Text("Starts downloading when ready.") }
         }
         .foregroundStyle(.secondary)
     }
