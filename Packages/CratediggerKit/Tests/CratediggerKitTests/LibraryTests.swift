@@ -22,7 +22,7 @@ struct JobStoreTests {
         try await store.save([saved, job("https://x.test/a", state: .queued)])
         let loaded = await store.load().jobs
         #expect(loaded.count == 2)
-        #expect(loaded.first == saved)
+        #expect(loaded.first == saved.forDisk)
     }
 
     @Test func oneUnreadableJobDoesNotLoseTheRest() async throws {

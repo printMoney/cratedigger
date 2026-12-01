@@ -45,4 +45,32 @@ struct QueueSectionsTests {
         #expect(try job("", .downloading).canPause && job("", .queued).canPause && !job("", .paused).canPause && !job("", .done).canPause)
         #expect(try job("", .failed).canRetry && job("", .cancelled).canRetry && !job("", .done).canRetry && !job("", .downloading).canRetry)
     }
+
+    /// Progress updates ten times a second must not write the whole history every time.
+    @Test func onlyWhatIsWorthKeepingIsSaved() async throws {
+        var running = try job("running", .downloading) { $0.arguments = ["-x"] }
+        let before = running.forDisk
+        running.fraction = 0.5
+        running.speed = 1_000_000
+        running.eta = 12
+        running.state = .processing
+        running.activity = "Embedding cover"
+        #expect(running.forDisk == before)
+        running.currentTitle = "Next one"
+        #expect(running.forDisk != before)
+        #expect(try job("done", .done) { $0.arguments = ["-x"] }.forDisk.arguments.isEmpty)
+
+        // Saved twice, with one change in between: both states are complete.
+        let file = FileManager.default.temporaryDirectory.appending(path: "cratedigger-tests/store-\(UUID().uuidString)/jobs.json")
+        let store = JobStore(file: file)
+        var others = try (0..<5).map { try job("done \($0)", .done) }
+        try await store.save(others + [running])
+        #expect(await store.load().jobs.map(\.title) == others.map(\.title) + ["running"])
+        others[2].title = "renamed"
+        others.removeFirst()
+        try await store.save([running] + others)
+        let loaded = await store.load().jobs
+        #expect(loaded.map(\.title) == ["running", "done 1", "renamed", "done 3", "done 4"])
+        #expect(loaded.allSatisfy { job in ([running] + others).contains { $0.id == job.id && $0.forDisk.title == job.title } })
+    }
 }

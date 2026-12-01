@@ -898,7 +898,8 @@ public actor DownloadEngine {
             if job.state != .failed { job.retryIDs = nil }
         }
         store(job, force: true)
-        saveLog(id)
+        // From here on the log is read from its file, if anybody asks for it.
+        if saveLog(id), job.state.isFinished { logs[id] = nil }
         schedule()
     }
 
@@ -962,10 +963,11 @@ public actor DownloadEngine {
         settings.paths.logs.appending(path: job.logFileName)
     }
 
-    private func saveLog(_ id: UUID) {
-        guard let job = jobs[id], let log = logs[id] else { return }
+    @discardableResult
+    private func saveLog(_ id: UUID) -> Bool {
+        guard let job = jobs[id], let log = logs[id] else { return false }
         try? FileManager.default.createDirectory(at: settings.paths.logs, withIntermediateDirectories: true)
-        try? Data((log.text + "\n").utf8).write(to: logFile(for: job), options: .atomic)
+        return (try? Data((log.text + "\n").utf8).write(to: logFile(for: job), options: .atomic)) != nil
     }
 
     private func savedLog(for job: DownloadJob) -> JobLog? {

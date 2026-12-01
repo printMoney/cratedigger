@@ -7,6 +7,8 @@ import Foundation
 public actor JobStore {
     public nonisolated let file: URL
     public nonisolated var backup: URL { file.deletingPathExtension().appendingPathExtension("backup.json") }
+    /// The jobs as they were last written: the history can be long, and most of it never changes.
+    private var written: [UUID: (job: DownloadJob, json: Data)] = [:]
 
     public init(file: URL) {
         self.file = file
@@ -57,21 +59,57 @@ public actor JobStore {
     }
 
     public func save(_ jobs: [DownloadJob], keeping unreadable: [Data] = []) throws {
-        try Self.write(jobs, keeping: unreadable, to: file)
+        let encoder = Self.encoder()
+        var next: [UUID: (job: DownloadJob, json: Data)] = [:]
+        next.reserveCapacity(jobs.count)
+        var items: [Data] = []
+        for job in jobs.map(\.forDisk) {
+            let entry = if let known = written[job.id], known.job == job { known } else { (job: job, json: try encoder.encode(job)) }
+            next[job.id] = entry
+            items.append(entry.json)
+        }
+        written = next
+        try Self.write(items + unreadable, to: file)
     }
 
     /// Synchronous save, for the moment the app quits.
     public nonisolated static func write(_ jobs: [DownloadJob], keeping unreadable: [Data] = [], to file: URL) throws {
+        let encoder = encoder()
+        try write(try jobs.map { try encoder.encode($0.forDisk) } + unreadable, to: file)
+    }
+
+    private nonisolated static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        var items = try jobs.map { try encoder.encode($0) }
-        items += unreadable
+        return encoder
+    }
+
+    private nonisolated static func write(_ items: [Data], to file: URL) throws {
         var data = Data(#"{"formatVersion":1,"jobs":["#.utf8)
-        data.append(Data(items.joined(separator: Data(",\n".utf8))))
+        data.reserveCapacity(items.reduce(64) { $0 + $1.count + 2 })
+        for (index, item) in items.enumerated() {
+            if index > 0 { data.append(contentsOf: [0x2C, 0x0A]) } // ",\n"
+            data.append(item)
+        }
         data.append(Data("]}".utf8))
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file, options: .atomic)
+    }
+}
+
+public extension DownloadJob {
+    /// What is worth keeping: no progress numbers (another run brings its own), and no command
+    /// of a finished job (it is built anew).
+    var forDisk: DownloadJob {
+        var job = self
+        job.fraction = nil
+        job.speed = nil
+        job.eta = nil
+        job.activity = nil
+        if job.state == .processing { job.state = .downloading }
+        if job.state.isFinished { job.arguments = [] }
+        return job
     }
 }
 

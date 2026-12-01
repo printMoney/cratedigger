@@ -709,21 +709,19 @@ final class AppModel: SmartFieldHost {
     private func apply(_ event: EngineEvent) {
         switch event {
         case let .updated(job):
-            var filesChanged = !job.finished.isEmpty
-            if let index = jobs.firstIndex(where: { $0.id == job.id }) {
-                if let notice = DownloadNotice.between(jobs[index], job) { notify(notice) }
-                filesChanged = jobs[index].finished != job.finished
-                jobs[index] = job
-            } else {
-                jobs.append(job)
-            }
-            if filesChanged { library = LibraryEntry.all(in: jobs) }
+            let index = jobs.firstIndex { $0.id == job.id }
+            let old = index.map { jobs[$0] }
+            if let notice = DownloadNotice.between(old, job) { notify(notice) }
+            if let index { jobs[index] = job } else { jobs.append(job) }
+            if (old?.finished ?? []) != job.finished { library = LibraryEntry.all(in: jobs) }
+            // Progress alone is nothing to keep.
+            if old?.forDisk != job.forDisk { scheduleSave() }
         case let .removed(id):
             jobs.removeAll { $0.id == id }
             library = LibraryEntry.all(in: jobs)
+            scheduleSave()
         }
         updateSummary()
-        scheduleSave()
     }
 
     private func updateSummary() {
