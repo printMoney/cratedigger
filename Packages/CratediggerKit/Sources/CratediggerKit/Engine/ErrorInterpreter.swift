@@ -327,7 +327,7 @@ public enum ErrorInterpreter {
     }
 
     private static func diagnosis(_ kind: ErrorKind, line: String) -> Diagnosis {
-        var result = Diagnosis(kind: kind, line: line)
+        var result = Diagnosis(kind: kind, line: ArgumentBuilder.redactedLine(line))
         let range = NSRange(line.startIndex..., in: line)
         if let match = itemPattern?.firstMatch(in: line, range: range),
            let extractor = Range(match.range(at: 1), in: line), let id = Range(match.range(at: 2), in: line) {

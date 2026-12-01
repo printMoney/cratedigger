@@ -592,3 +592,185 @@ struct ReviewM5ListTests {
         await #expect(throws: ProbeError.self) { try await ProbeService(tools: fake.tools).probe(url, kind: .channel) }
     }
 }
+
+@Suite("M5 review: field")
+@MainActor
+struct ReviewM5FieldTests {
+    let host = FakeHost()
+    let field: SmartField
+    static let first = "https://www.youtube.com/watch?v=BHcfpV8vUZU"
+    static let second = "https://www.youtube.com/watch?v=vmZ4t9hwSdU"
+
+    init() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "cratedigger-tests/field-\(UUID().uuidString)")
+        // Nothing is looked at on its own during these tests, like in the moment after pasting.
+        field = SmartField(defaults: try #require(UserDefaults(suiteName: file.path)), debounce: .seconds(60))
+        field.host = host
+    }
+
+    private func wait(_ what: Comment, _ condition: () -> Bool) async throws {
+        for _ in 0..<200 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("waited too long: \(what)")
+    }
+
+    private func item(_ id: String) -> ProbeResult {
+        var item = ProbeItem(id: id, title: "Song \(id)")
+        item.categories = ["Music"]
+        return .item(item)
+    }
+
+    private func answer(_ index: Int, _ result: ProbeResult) async throws {
+        try await wait("probe \(index)") { host.probes.count > index }
+        host.probes[index].answer.resume(returning: result)
+    }
+
+    private var addedURLs: [String] { host.added.flatMap { $0 }.map(\.request.url.absoluteString) }
+
+    // MARK: 8 Return right after pasting
+
+    @Test func returnRightAfterPastingDownloadsWhatWasPasted() async throws {
+        field.text = Self.first
+        field.download() // looks at it first
+        #expect(field.startsWhenReady && host.added.isEmpty)
+        try await answer(0, item("BHcfpV8vUZU"))
+        // "Music" decides the mode: looked at once more for its preset.
+        try await answer(1, item("BHcfpV8vUZU"))
+        try await wait("first") { host.added.count == 1 }
+        try await wait("cleared") { field.text.isEmpty }
+        #expect(addedURLs == [Self.first] && !field.startsWhenReady)
+
+        // Another link is on the card, and a new one is pasted over it. (The site's mode is known by now.)
+        field.text = Self.first
+        field.download()
+        field.waitForDownload()
+        try await answer(2, item("BHcfpV8vUZU"))
+        try await wait("ready") { if case .ready = field.detection { true } else { false } }
+        #expect(host.added.count == 1) // "Options…" was opened meanwhile: nothing starts on its own
+        field.text = Self.second
+        field.download()
+        #expect(host.added.count == 1 && field.startsWhenReady)
+        try await answer(3, item("vmZ4t9hwSdU"))
+        try await wait("second") { host.added.count == 2 }
+        #expect(addedURLs == [Self.first, Self.second])
+    }
+
+    @Test func aLinkThatCannotBeReadStartsNothingLater() async throws {
+        field.text = Self.first
+        field.download()
+        try await wait("probe") { host.probes.count == 1 }
+        host.probes[0].answer.resume(throwing: ProbeError.failed(nil))
+        try await wait("failed") { if case .failed = field.detection { true } else { false } }
+        #expect(!field.startsWhenReady)
+        field.tryAgain()
+        try await answer(1, item("BHcfpV8vUZU"))
+        try await answer(2, item("BHcfpV8vUZU"))
+        try await wait("ready") { if case .ready = field.detection { true } else { false } }
+        #expect(host.added.isEmpty)
+        // Plain words and an emptied field download nothing, whatever the card shows.
+        field.text = "some words"
+        field.download()
+        field.text = ""
+        field.download()
+        #expect(host.added.isEmpty && field.detection == .idle)
+    }
+
+    @Test func anotherListOfTheChannelWaitsForTheButton() async throws {
+        field.text = "https://www.youtube.com/@x/videos"
+        field.download()
+        try await wait("probe") { host.probes.count == 1 }
+        field.choose(tab: .releases)
+        #expect(!field.startsWhenReady)
+    }
+
+    // MARK: 15 ✕ while links are being read
+
+    @Test func clearingStopsABatch() async throws {
+        field.text = "\(Self.first) \(Self.second)"
+        field.download()
+        #expect(field.isAdding)
+        try await wait("probe") { host.probes.count == 1 }
+        field.reset()
+        #expect(!field.isAdding && field.text.isEmpty)
+        host.probes[0].answer.resume(returning: item("BHcfpV8vUZU"))
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(host.added.isEmpty && host.probes.count == 1 && host.unreadable.isEmpty)
+        // The field works on.
+        host.instant = { _ in throw ProbeError.failed(nil) }
+        field.text = "\(Self.first) \(Self.second)"
+        field.download()
+        try await wait("reported") { host.unreadable.count == 2 }
+        #expect(!field.isAdding)
+    }
+}
+
+@Suite("M5 review: smaller ones")
+struct ReviewM5SmallTests {
+    // MARK: 13
+
+    @Test func theSameDownloadEntersTheQueueOnce() async throws {
+        let fake = try FakeYtDlp("trap 'exit 1' INT\nsleep 30 & wait $!")
+        let (engine, paths) = try fake.engine()
+        let first = await engine.enqueue(singleRequest(paths), title: "A", once: true)
+        #expect(await engine.enqueue(singleRequest(paths), title: "A", once: true) == first)
+        var other = singleRequest(paths)
+        other.format = .mp3
+        let mp3 = await engine.enqueue(other, title: "A", once: true)
+        #expect(mp3 != first)
+        for id in [first, mp3] { await engine.cancel(id) }
+        _ = try await waitUntil(engine, first) { $0.state.isFinished }
+        #expect(await engine.enqueue(singleRequest(paths), title: "A", once: true) != first) // cancelled: a new one
+        await engine.pauseAll()
+    }
+
+    // MARK: 14
+
+    @Test func onlyOneCopyUsesAHome() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "cratedigger-tests/lock-\(UUID().uuidString)/Application Support/instance.lock")
+        var lock = InstanceLock(file: file)
+        #expect(lock != nil && InstanceLock.holder(of: file) == getpid())
+        // flock belongs to the open file, so a second open in the same process counts, too.
+        #expect(InstanceLock(file: file) == nil)
+        lock = nil
+        #expect(InstanceLock(file: file) != nil) // released with its holder
+        // A folder that can't be written to never keeps the app from starting.
+        #expect(InstanceLock(file: URL(filePath: "/dev/null/instance.lock")) != nil)
+        #expect(AppPaths.rooted(at: URL(filePath: "/tmp/home")).instanceLock.path == "/tmp/home/Application Support/instance.lock")
+        _ = lock
+    }
+
+    // MARK: 15
+
+    @Test func aProcessStoppedBeforeItExistsNeverRuns() async throws {
+        let fake = try FakeYtDlp("trap '' INT\nsleep 5\ntouch \"$dir/ran\"")
+        let handle = ProcessHandle()
+        handle.forceStop()
+        let started = ContinuousClock.now
+        let exit = try await JobRunner.run(executable: URL(filePath: fake.tools.ytDlp), arguments: [], environment: [:], handle: handle) { _ in }
+        #expect(exit.signaled && ContinuousClock.now - started < .seconds(4))
+    }
+
+    @Test func passwordsNeverReachLogsOrMessages() throws {
+        #expect(ArgumentBuilder.redacted(["-psecret", "-u", "me", "--passw", "secret", "--video-pass=secret", "--add-headers", "Cookie: secret",
+                                          "--proxy", "http://me:p@ss/word@proxy.test:8080", "--proxy=socks5://me:secret@proxy.test", "-x", "-P", "/Music", "--print", "x"])
+            == ["-p•••", "-u", "•••", "--passw", "•••", "--video-pass=•••", "--add-headers", "•••",
+                "--proxy", "http://•••@proxy.test:8080", "--proxy=socks5://•••@proxy.test", "-x", "-P", "/Music", "--print", "x"])
+        #expect(ArgumentBuilder.redactedLine("WARNING: http://me:p@ss@proxy.test:8080 refused") == "WARNING: http://•••@proxy.test:8080 refused")
+        #expect(ArgumentBuilder.redactedLine("https://www.youtube.com/@discodelic/videos") == "https://www.youtube.com/@discodelic/videos")
+        let diagnosis = try #require(ErrorInterpreter.diagnose(line: "ERROR: Unable to connect to proxy http://me:secret@proxy.test: Connection refused"))
+        #expect(!diagnosis.line.contains("secret") && !diagnosis.message.contains("secret"))
+    }
+
+    @Test(arguments: [("1,500K", nil), ("1.500", nil), ("1,500,000", nil), ("2Mbps", nil), ("2 Mb/s", nil), ("500kbps", nil), ("2MBps", "2M"), ("2 mb/s", "2M"), ("1.25M", "1.25M"),
+                      ("10000K", "10000K")] as [(String, String?)])
+    func ambiguousSpeedsAreNotGuessed(text: String, expected: String?) {
+        #expect(InputCheck.rateLimit(text) == expected, "\(text)")
+    }
+
+    @Test(arguments: [("http://[2001:db8:0:0:0:0:0:1]:8080", true), ("[::1]:8080", true), ("socks://127.0.0.1:1080", true), ("2001:db8::1", false), ("http://1.2.3.4:80:90", false)])
+    func proxyAddresses(text: String, fine: Bool) {
+        #expect((InputCheck.proxy(text) != nil) == fine, "\(text)")
+    }
+}

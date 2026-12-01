@@ -45,6 +45,13 @@ struct AppAlert: Identifiable {
     var answer: (Int?) -> Void = { _ in }
 }
 
+/// What came of a link from the menu bar or the hotkey.
+struct QuickAnswer: Equatable {
+    var title: String
+    var body = ""
+    var isProblem = false
+}
+
 /// The app's state: the engine, the queue/history and the window's selection.
 /// Everything here runs on the main actor; the engine is an actor of its own.
 @Observable
@@ -61,11 +68,13 @@ final class AppModel: SmartFieldHost {
     private(set) var jobs: [DownloadJob] = []
     /// The queue in numbers (menu bar, Dock, badge).
     private(set) var summary = QueueSummary([])
-    /// "Looking at the link…" in the menu bar panel.
-    private(set) var isQuickAdding = false
+    /// Links from the menu bar or the hotkey that are being looked at.
+    private(set) var quickAdds = 0
+    /// What came of the last one, for a while (menu bar panel).
+    private(set) var quickAnswer: QuickAnswer?
     // What the app delegate does with news.
     @ObservationIgnored var notify: (DownloadNotice) -> Void = { _ in }
-    @ObservationIgnored var tell: (_ title: String, _ body: String) -> Void = { _, _ in }
+    @ObservationIgnored var tell: (QuickAnswer) -> Void = { _ in }
     @ObservationIgnored var summaryChanged: (QueueSummary) -> Void = { _ in }
     /// Opens the main window's scene (SwiftUI's `openWindow`).
     @ObservationIgnored var openMainWindow: (() -> Void)?
@@ -84,7 +93,7 @@ final class AppModel: SmartFieldHost {
     private var started = false
     private var saveScheduled = false
     /// The saved list has been read: only now may it be written again.
-    private var listLoaded = false
+    private(set) var listLoaded = false
     /// Saved jobs this version can't read: written back unchanged.
     private var unreadableJobs: [Data] = []
 
@@ -228,27 +237,38 @@ final class AppModel: SmartFieldHost {
         quickAdd(urls.isEmpty ? pasteboard.string(forType: .string) ?? "" : urls.joined(separator: " "), format: format)
     }
 
-    /// Reads the links, queues them and says what happened in a notification.
+    /// Reads the links, queues them and says what happened (notification, menu bar panel).
+    /// Several can be under way at once: no link is dropped because another one takes long.
     func quickAdd(_ text: String, format: OutputFormat? = nil) {
         guard readyToDownload else {
-            tell("Cratedigger isn't ready yet", "Open it to set up the helper tools.")
+            answer(QuickAnswer(title: "Cratedigger isn't ready yet", body: "Open it to set up the helper tools.", isProblem: true))
             return
         }
-        guard !isQuickAdding else { return }
-        isQuickAdding = true
+        quickAdds += 1
         Task {
             let (planned, unreadable) = await field.planQuickly(text, format: format)
-            isQuickAdding = false
-            if planned.isEmpty, unreadable.isEmpty { tell("No link found", "Copy a link from your browser first.") }
-            for item in unreadable { tell("Couldn't read the link", "\(item.diagnosis.message)\n\(item.url.absoluteString)") }
-            guard !planned.isEmpty else { return }
-            let known = Intake.review(planned, jobs: jobs)
+            quickAdds -= 1
             let titles = planned.map(\.title).joined(separator: ", ")
-            if known.ready.isEmpty, known.again.isEmpty {
-                tell("Already in the queue", titles)
-            } else if await add(planned) {
-                tell(planned.count == 1 ? "Download added" : "\(planned.count) downloads added", titles)
+            let known = Intake.review(planned, jobs: jobs)
+            if planned.isEmpty, unreadable.isEmpty {
+                answer(QuickAnswer(title: "No link found", body: "Copy a link from your browser first.", isProblem: true))
+            } else if !planned.isEmpty, known.ready.isEmpty, known.again.isEmpty {
+                answer(QuickAnswer(title: "Already in the queue", body: titles))
+            } else if !planned.isEmpty, await add(planned) {
+                answer(QuickAnswer(title: planned.count == 1 ? "Download added" : "\(planned.count) downloads added", body: titles))
             }
+            for item in unreadable {
+                answer(QuickAnswer(title: "Couldn't read the link", body: "\(item.diagnosis.message)\n\(item.url.absoluteString)", isProblem: true))
+            }
+        }
+    }
+
+    private func answer(_ answer: QuickAnswer) {
+        quickAnswer = answer
+        tell(answer)
+        Task {
+            try? await Task.sleep(for: .seconds(90))
+            if quickAnswer == answer { quickAnswer = nil }
         }
     }
 
@@ -353,6 +373,7 @@ final class AppModel: SmartFieldHost {
                                    [.init(title: "Download Anyway", isDestructive: true)])
             if answer == nil { return false }
         }
+        guard !Task.isCancelled else { return false } // the field was cleared meanwhile
         if let id = review.inQueue.first, ready.isEmpty { highlightedJob = id }
         for plan in ready { await enqueue(plan) }
         selection = .downloads
@@ -360,7 +381,7 @@ final class AppModel: SmartFieldHost {
     }
 
     private func enqueue(_ plan: PlannedDownload) async {
-        highlightedJob = await engine.enqueue(plan.request, title: plan.title, expectedEntryIDs: plan.entryIDs, thumbnailURL: plan.probe?.thumbnailURL)
+        highlightedJob = await engine.enqueue(plan.request, title: plan.title, expectedEntryIDs: plan.entryIDs, thumbnailURL: plan.probe?.thumbnailURL, once: true)
     }
 
     private enum RepeatAnswer { case again, skip, cancel }
@@ -518,10 +539,11 @@ final class AppModel: SmartFieldHost {
 
     func reveal(_ job: DownloadJob) {
         let files = job.finished.map { URL(filePath: $0.filepath) }.filter { FileManager.default.fileExists(atPath: $0.path) }
-        if files.isEmpty {
-            NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: job.request.destinationFolder)])
-        } else {
+        // One Finder window: the files, or the folder they are spread over.
+        if Set(files.map { $0.deletingLastPathComponent() }).count == 1 {
             NSWorkspace.shared.activateFileViewerSelecting(files)
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: job.request.destinationFolder)])
         }
     }
 
@@ -541,7 +563,7 @@ final class AppModel: SmartFieldHost {
                 field.tryAgain()
             }
         case .reinstallDeno:
-            repair(job) { await self.tools.reinstall([.deno]) }
+            repair(job) { await self.reinstallDeno() }
         case .updateYtDlp:
             repair(job) { await self.updateTools() }
         case .retryRelaxedFormat:
@@ -587,17 +609,24 @@ final class AppModel: SmartFieldHost {
         }
     }
 
+    private func reinstallDeno() async -> Bool {
+        if tools.location == .homebrew { return await leaveHomebrew("It can't repair those. Run “brew reinstall deno” in Terminal, or let Cratedigger use its own tools.") }
+        if await tools.reinstall([.deno]) { return true }
+        say("Deno couldn't be reinstalled", tools.installError ?? "Try again in Settings ▸ Tools.")
+        return false
+    }
+
+    private func leaveHomebrew(_ advice: String) async -> Bool {
+        guard await ask("Cratedigger uses your Homebrew tools", advice, [.init(title: "Use Cratedigger's Own Tools")]) == 0 else { return false }
+        await tools.useOwnTools()
+        return tools.allRunning
+    }
+
     private func updateTools() async -> Bool {
         switch await tools.updateNow() {
         case .updated: return true
         case .homebrew:
-            let answer = await ask("Cratedigger uses your Homebrew tools",
-                                   "It can't update those. Run “brew upgrade yt-dlp” in Terminal, or let Cratedigger use its own tools, which it keeps up to date.",
-                                   [.init(title: "Use Cratedigger's Own Tools")])
-            if answer == 0 {
-                await tools.useOwnTools()
-                return tools.allRunning
-            }
+            return await leaveHomebrew("It can't update those. Run “brew upgrade yt-dlp” in Terminal, or let Cratedigger use its own tools, which it keeps up to date.")
         case .nothingNewer:
             say("yt-dlp is up to date", "Its newest version can't handle this link yet. Try again in a day or two, or switch to the Nightly channel in Settings ▸ Tools.")
         case let .failed(message):
@@ -613,6 +642,7 @@ final class AppModel: SmartFieldHost {
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
         panel.message = "Downloads go into this folder (playlists and channels get a sub-folder)."
+        panel.preventsApplicationTerminationWhenModal = false
         return panel.runModal() == .OK ? panel.url : nil
     }
 

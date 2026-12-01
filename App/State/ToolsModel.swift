@@ -186,6 +186,7 @@ final class ToolsModel {
     /// "Update yt-dlp" next to an error: look now and install what is newer.
     func updateNow() async -> UpdateOutcome {
         guard location == .managed else { return .homebrew }
+        await whatIsUnderWay()
         let before = statuses.map(\.version)
         await checkForUpdates(force: true)
         if !pendingUpdates.isEmpty { await installPendingUpdates() }
@@ -196,8 +197,14 @@ final class ToolsModel {
 
     /// Reinstalls some tools. false: it didn't work (a message says why).
     func reinstall(_ kinds: [ToolKind]) async -> Bool {
+        await whatIsUnderWay()
         await install(kinds)
         return installError == nil
+    }
+
+    /// A check or install that is already running ends first.
+    private func whatIsUnderWay() async {
+        while isChecking || isInstalling { try? await Task.sleep(for: .milliseconds(200)) }
     }
 
     private func install(_ kinds: [ToolKind]) async {

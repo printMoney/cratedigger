@@ -68,12 +68,24 @@ private struct ClipboardCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if app.isQuickAdding {
+            if app.quickAdds > 0 {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Looking at the link…").foregroundStyle(.secondary)
+                    Text(app.quickAdds == 1 ? "Looking at the link…" : "Looking at \(app.quickAdds.formatted()) links…").foregroundStyle(.secondary)
                 }
-            } else if hasLink {
+            } else if let answer = app.quickAnswer {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(answer.title).font(.callout.weight(.medium))
+                        if !answer.body.isEmpty { Text(answer.body).font(.caption).foregroundStyle(.secondary).lineLimit(3).textSelection(.enabled) }
+                    }
+                } icon: {
+                    Image(systemName: answer.isProblem ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(answer.isProblem ? AnyShapeStyle(.orange) : AnyShapeStyle(.green))
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if hasLink {
                 Label("Link in the clipboard", systemImage: "link").font(.headline)
                 HStack(spacing: 8) {
                     Menu("Download as \(settings.quickFormat.shortName)") {

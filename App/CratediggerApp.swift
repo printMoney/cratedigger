@@ -1,3 +1,4 @@
+import AppKit
 import CratediggerKit
 import SwiftUI
 
@@ -5,13 +6,37 @@ import SwiftUI
 /// (called by yt-dlp during downloads) without starting any UI.
 @main
 enum CratediggerMain {
+    private static var lock: InstanceLock?
+
     static func main() {
         let arguments = CommandLine.arguments
         if arguments.count > 1, arguments[1] == "--cover" {
             exit(CoverCLI.run(arguments: Array(arguments.dropFirst(2))))
         }
+        let file = AppPaths.standard().instanceLock
+        lock = InstanceLock(file: file)
+        guard lock != nil else {
+            showRunningCopy(holding: file)
+            exit(0)
+        }
         CratediggerApp.main()
     }
+
+    /// Another Cratedigger already works in these folders: bring that one to the front.
+    private static func showRunningCopy(holding file: URL) {
+        DistributedNotificationCenter.default().postNotificationName(.showCratedigger, object: file.path, deliverImmediately: true)
+        guard let pid = InstanceLock.holder(of: file), let other = NSRunningApplication(processIdentifier: pid), let url = other.bundleURL else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        let done = DispatchSemaphore(value: 0)
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in done.signal() }
+        _ = done.wait(timeout: .now() + 3)
+    }
+}
+
+extension Notification.Name {
+    /// A second copy was opened: the running one shows its window.
+    nonisolated static let showCratedigger = Notification.Name("\(AppInfo.bundleIdentifier).show")
 }
 
 struct CratediggerApp: App {

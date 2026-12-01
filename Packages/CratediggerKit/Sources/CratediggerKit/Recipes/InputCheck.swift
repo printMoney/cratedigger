@@ -6,7 +6,10 @@ public enum InputCheck {
     /// yt-dlp's spelling ("2M", "500K"); "2 MB/s" and "2,5M" are understood too.
     /// nil: not a speed, or one nobody means (a bare "2" is 2 bytes per second).
     public static func rateLimit(_ text: String) -> String? {
-        let compact = text.filter { !$0.isWhitespace }.replacingOccurrences(of: ",", with: ".")
+        let typed = text.filter { !$0.isWhitespace }
+        // "1,500K" may be 1500 or 1.5, and "2Mbps" are bits: better ask than guess.
+        guard !typed.contains(/[.,]\d{3}(?!\d)/), !typed.contains(/bps$|[KMG]i?b/) else { return nil }
+        let compact = typed.replacingOccurrences(of: ",", with: ".")
         guard let match = compact.wholeMatch(of: /(?i)(\d+(?:\.\d+)?)([kmg]?)(?:i?b)?(?:\/s|ps)?/), let value = Double(match.1) else { return nil }
         let unit = match.2.uppercased()
         let factor: Double = switch unit {
@@ -21,9 +24,10 @@ public enum InputCheck {
     /// nil: not a proxy address. Without a scheme it is an HTTP proxy, as in yt-dlp.
     public static func proxy(_ text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespaces)
-        guard text.wholeMatch(of: /(?i)(?:(?:https?|socks4a?|socks5h?):\/\/)?[^\s\/]+\/?/) != nil else { return nil }
+        guard text.wholeMatch(of: /(?i)(?:(?:https?|socks4a?|socks5h?|socks):\/\/)?[^\s\/]+\/?/) != nil else { return nil }
         let address = text.contains("://") ? text : "http://" + text
-        guard let host = URL(string: address)?.host(), !host.isEmpty, !host.contains(":") || host.contains("::") else { return nil }
+        // An IPv6 address stands in brackets.
+        guard let host = URL(string: address)?.host(), !host.isEmpty, !host.contains(":") || text.contains("[") else { return nil }
         return address
     }
 

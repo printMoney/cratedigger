@@ -20,6 +20,8 @@ public struct AppPaths: Sendable, Hashable {
     }
 
     public var manifestFile: URL { tools.appending(path: "manifest.json") }
+    /// Held by the one running Cratedigger that uses these folders.
+    public var instanceLock: URL { applicationSupport.appending(path: "instance.lock") }
 
     /// A test home that may be emptied before a run: a folder of its own with "smoke" in its
     /// name, never the user's home or anything above it.

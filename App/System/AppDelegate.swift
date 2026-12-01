@@ -20,13 +20,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifier.app = app
         notifier.start()
         app.notify = { [notifier] in notifier.post($0) }
-        app.tell = { [notifier] in notifier.tell($0, $1) }
+        app.tell = { [notifier] in notifier.tell($0) }
         app.summaryChanged = { [dock] in dock.update($0) }
         hotKeys.action = { [weak app] in app?.downloadClipboard() }
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification, NSWindow.didChangeOcclusionStateNotification] {
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification,
+                     NSWindow.didChangeOcclusionStateNotification, NSApplication.didUnhideNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.updateDockIconSoon() }
             }
+        }
+        // An open sheet or question must not keep the app from quitting, or the Mac from shutting down.
+        NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in
+                for sheet in NSApp.windows.flatMap(\.sheets) { sheet.preventsApplicationTerminationWhenModal = false }
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(forName: .showCratedigger, object: app.basePaths.instanceLock.path, queue: .main) { [weak app] _ in
+            MainActor.assumeIsolated { app?.showMainWindow() }
         }
         // Without a window (login item), nothing else starts them.
         tools.launch()
@@ -76,6 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A closing window still counts as visible during its notification.
         Task {
             try? await Task.sleep(for: .milliseconds(120))
+            // Hidden (⌘H, Hide Others): its windows are only out of sight.
+            guard !NSApp.isHidden else { return }
             let hasWindow = NSApp.windows.contains { ($0.isVisible || $0.isMiniaturized) && $0.canBecomeMain && $0.styleMask.contains(.titled) }
             let policy: NSApplication.ActivationPolicy = hasWindow || Self.app?.settings.keepRunning == false ? .regular : .accessory
             guard NSApp.activationPolicy() != policy, !quitting else { return }
@@ -112,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = "They stop now. At the next launch Cratedigger offers to continue them."
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
+        alert.window.preventsApplicationTerminationWhenModal = false // logging out while it is open
         NSApp.activate()
         return alert.runModal() == .alertFirstButtonReturn
     }

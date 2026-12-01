@@ -142,6 +142,7 @@ struct DetectionCard: View {
 
 /// While a link is looked at: for lists the title right away, and how much was found.
 private struct ProbingCard: View {
+    @Environment(AppModel.self) private var app
     let classification: Classification
     let progress: ProbeProgress?
 
@@ -169,6 +170,7 @@ private struct ProbingCard: View {
             } else {
                 Text("Looking at this \(classification.kindLabel)…")
             }
+            if app.field.startsWhenReady { Text("The download starts as soon as it's known.") }
         }
         .foregroundStyle(.secondary)
     }
@@ -309,7 +311,10 @@ struct ActionCluster: View {
                 .glassEffectID("folder", in: glass)
                 .help(field.destinationFolder ?? "Destination folder")
 
-                Button("Options", systemImage: "slider.horizontal.3") { showOptions = true }
+                Button("Options", systemImage: "slider.horizontal.3") {
+                    field.waitForDownload()
+                    showOptions = true
+                }
                     .buttonStyle(.glass)
                     .glassEffectID("options", in: glass)
                     .fixedSize()

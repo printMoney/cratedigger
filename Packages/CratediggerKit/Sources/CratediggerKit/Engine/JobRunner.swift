@@ -7,6 +7,7 @@ public final class ProcessHandle: @unchecked Sendable {
     private var pid: pid_t = 0
     private var finished = false
     private var interruptedFlag = false
+    private var killedFlag = false
 
     public init() {}
 
@@ -14,7 +15,8 @@ public final class ProcessHandle: @unchecked Sendable {
         lock.withLock {
             self.pid = pid
             // Paused or cancelled in the moment before the process existed.
-            if interruptedFlag, !finished { Darwin.kill(pid, SIGINT) }
+            if finished { return }
+            if killedFlag { Darwin.kill(pid, SIGKILL) } else if interruptedFlag { Darwin.kill(pid, SIGINT) }
         }
     }
     func ended() { lock.withLock { finished = true } }
@@ -34,6 +36,7 @@ public final class ProcessHandle: @unchecked Sendable {
     /// Last resort if yt-dlp ignores SIGINT.
     public func forceStop() {
         lock.withLock {
+            killedFlag = true
             guard pid > 0, !finished else { return }
             Darwin.kill(pid, SIGKILL)
         }

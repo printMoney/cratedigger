@@ -43,31 +43,40 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         send(content, id: "\(notice.kind.rawValue)-\(notice.jobID.uuidString)", mayAsk: notice.kind == .finished)
     }
 
-    /// The hotkey's answer ("Added to the queue").
-    func tell(_ title: String, _ body: String = "") {
+    /// The hotkey's answer ("Download added"). Without notifications a sound says how it went,
+    /// and the menu bar panel has the words.
+    func tell(_ answer: QuickAnswer) {
         guard enabled else { return }
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
+        content.title = answer.title
+        content.body = answer.body
         content.categoryIdentifier = Category.info
         content.threadIdentifier = Category.info
-        send(content, id: "info-\(UUID().uuidString)", mayAsk: true)
+        Task {
+            if await !send(content, id: "info-\(UUID().uuidString)", mayAsk: false) {
+                NSSound(named: answer.isProblem ? "Basso" : "Pop")?.play()
+            }
+        }
     }
 
     private func send(_ content: UNMutableNotificationContent, id: String, mayAsk: Bool) {
+        Task { _ = await send(content, id: id, mayAsk: mayAsk) }
+    }
+
+    /// false: there is no permission for notifications.
+    private func send(_ content: UNMutableNotificationContent, id: String, mayAsk: Bool) async -> Bool {
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
-        Task {
-            let center = UNUserNotificationCenter.current()
-            switch await center.notificationSettings().authorizationStatus {
-            case .notDetermined:
-                guard mayAsk, (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
-            case .denied:
-                return
-            default:
-                break
-            }
-            try? await center.add(request)
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .notDetermined:
+            guard mayAsk, (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return false }
+        case .denied:
+            return false
+        default:
+            break
         }
+        try? await center.add(request)
+        return true
     }
 
     // MARK: - Delegate (called by the system, possibly off the main thread)
@@ -82,17 +91,20 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let action = response.actionIdentifier
         let job = (response.notification.request.content.userInfo["job"] as? String).flatMap(UUID.init(uuidString:))
-        await MainActor.run { handle(action, job: job) }
+        await handle(action, job: job)
     }
 
-    private func handle(_ action: String, job id: UUID?) {
+    private func handle(_ action: String, job id: UUID?) async {
         guard let app else { return }
+        // Clicking a notification may have started the app: the list comes first.
+        for _ in 0..<100 where !app.listLoaded { try? await Task.sleep(for: .milliseconds(100)) }
         let job = app.jobs.first { $0.id == id }
         switch action {
         case Action.reveal:
             if let job { app.reveal(job) }
         case Action.retry:
-            if let job { app.retry(job) }
+            // An old notification: it may have been retried or finished since.
+            if let job, job.canRetry { app.retry(job) }
         default:
             app.selection = .downloads
             app.highlightedJob = id

@@ -65,7 +65,11 @@ public final class SmartField {
     public private(set) var progress: ProbeProgress?
     /// A video opened from a playlist: how many the whole playlist has (nil until known).
     public private(set) var playlistCount: Int?
+    /// Return was pressed while the link was still being looked at.
+    public private(set) var startsWhenReady = false
 
+    /// The text `detection` is about: what was pasted a moment ago may not be looked at yet.
+    @ObservationIgnored private var detectedText = ""
     /// What the text says; `detection` may show a tab or the whole playlist instead.
     @ObservationIgnored private var source: Classification?
     @ObservationIgnored private var userPickedMode = false
@@ -75,6 +79,9 @@ public final class SmartField {
     @ObservationIgnored private var detectTask: Task<Void, Never>?
     @ObservationIgnored private var probeTask: Task<Void, Never>?
     @ObservationIgnored private var countTask: Task<Void, Never>?
+    @ObservationIgnored private var addTask: Task<Void, Never>?
+    /// Number of the newest download that is being added.
+    @ObservationIgnored private var addNumber = 0
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let debounce: Duration
 
@@ -122,6 +129,7 @@ public final class SmartField {
     }
 
     private func detect(_ text: String) {
+        detectedText = text
         switch LinkExtractor.parse(text) {
         case .empty:
             forget()
@@ -175,6 +183,7 @@ public final class SmartField {
         customBaseFolder = nil
         progress = nil
         playlistCount = nil
+        startsWhenReady = false
         options = host?.defaultOptions(for: mode) ?? DownloadOptions()
     }
 
@@ -197,6 +206,7 @@ public final class SmartField {
             } catch {
                 guard let self, number == generation, !(error is CancellationError) else { return }
                 progress = nil
+                startsWhenReady = false
                 detection = .failed(classification, Self.diagnosis(of: error))
             }
         }
@@ -218,6 +228,10 @@ public final class SmartField {
         }
         detection = .ready(classification, result)
         if case .item = result, let playlist = classification.playlistURL { countItems(of: playlist) }
+        if startsWhenReady {
+            startsWhenReady = false
+            download()
+        }
     }
 
     static func diagnosis(of error: any Error) -> Diagnosis {
@@ -312,6 +326,7 @@ public final class SmartField {
     /// Another view of the same link: picks of the old list mean nothing there.
     private func show(_ classification: Classification) {
         options.filters.selectedIDs = nil
+        startsWhenReady = false
         countTask?.cancel()
         if !userPickedMode, let ruled = ModeRules.mode(for: classification), ruled != mode { switchMode(to: ruled) }
         startProbe(classification)
@@ -386,16 +401,28 @@ public final class SmartField {
         return (customBaseFolder ?? (mode == .music ? host.paths.musicFolder : host.paths.moviesFolder)).path
     }
 
+    /// Looking at the options again: no start on its own any more.
+    public func waitForDownload() { startsWhenReady = false }
+
+    /// Return or the Download button. What the text says now counts: a link that isn't known
+    /// yet is downloaded as soon as it is.
     public func download() {
-        guard let host, canDownload else { return }
+        guard let host, host.readyToDownload, !isAdding else { return }
+        if text != detectedText {
+            detectTask?.cancel()
+            detect(text)
+        }
         switch detection {
+        case .probing:
+            startsWhenReady = true
         case let .ready(classification, result):
-            guard let request = plannedRequest else { return }
+            guard canDownload, let request = plannedRequest else { return }
             remember(mode, for: classification.url)
             let snapshot = text
-            isAdding = true
-            Task {
+            let number = startAdding()
+            addTask = Task {
                 let added = await host.add([PlannedDownload(request: request, probe: result)])
+                guard number == addNumber else { return }
                 isAdding = false
                 // Cancelled: the link and every choice stay. Edited meanwhile: the new text stays.
                 if added, text == snapshot { reset() }
@@ -407,9 +434,15 @@ public final class SmartField {
         }
     }
 
+    private func startAdding() -> Int {
+        isAdding = true
+        addNumber += 1
+        return addNumber
+    }
+
     /// Several links: each is read and queued on its own, in order, with the shared preset.
     private func addBatch(_ urls: [URL], host: any SmartFieldHost) {
-        isAdding = true
+        let number = startAdding()
         let snapshot = text
         let (format, options, mode) = (format, options, mode)
         var paths = host.paths
@@ -417,7 +450,7 @@ public final class SmartField {
             paths.musicFolder = customBaseFolder
             paths.moviesFolder = customBaseFolder
         }
-        Task {
+        addTask = Task {
             var planned: [PlannedDownload] = []
             var unreadable: [(url: URL, diagnosis: Diagnosis)] = []
             for url in urls {
@@ -431,8 +464,10 @@ public final class SmartField {
                 } catch {
                     unreadable.append((url, Self.diagnosis(of: error)))
                 }
+                guard number == addNumber else { return } // the field was cleared
             }
             let added = planned.isEmpty ? true : await host.add(planned)
+            guard number == addNumber else { return }
             isAdding = false
             if text == snapshot {
                 // What wasn't queued stays in the field: everything after Cancel, else the unreadable links.
@@ -483,10 +518,14 @@ public final class SmartField {
         return (planned, unreadable)
     }
 
+    /// ✕: nothing of this is added any more, unless it already was.
     public func reset() {
-        detectTask?.cancel()
+        addTask?.cancel()
+        addNumber += 1
+        isAdding = false
         text = ""
         detectTask?.cancel()
+        detectedText = ""
         forget()
         detection = .idle
     }

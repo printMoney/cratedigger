@@ -216,31 +216,41 @@ public enum ArgumentBuilder {
         return args
     }
 
+    /// Options whose value is a secret; yt-dlp also takes their unambiguous beginnings ("--passw").
+    private static let secretOptions = ["--username", "--password", "--twofactor", "--video-password", "--ap-username", "--ap-password",
+                                        "--client-certificate-password", "--add-headers"]
+    private static let secretLetters: Set<String> = ["-u", "-p", "-2"]
+    private static let proxyOptions: Set<String> = ["--proxy", "--geo-verification-proxy"]
+
     /// For logs and saved jobs: passwords in proxies, logins and headers stay in memory only.
     public static func redacted(_ arguments: [String]) -> [String] {
-        let secretOptions: Set<String> = ["-u", "--username", "-p", "--password", "-2", "--twofactor", "--video-password", "--ap-username",
-                                          "--ap-password", "--client-certificate-password", "--add-headers", "--add-header"]
-        var hideNext = false
+        func isSecret(_ option: Substring) -> Bool { option.count > 4 && secretOptions.contains { $0.hasPrefix(option) } }
+        var previous = ""
         return arguments.map { argument in
-            if hideNext {
-                hideNext = false
-                return "•••"
+            defer { previous = argument }
+            if previous.hasPrefix("--") ? isSecret(previous[...]) : secretLetters.contains(previous) { return "•••" }
+            if proxyOptions.contains(previous) { return redactedProxy(argument) }
+            if argument.hasPrefix("--"), let equals = argument.firstIndex(of: "=") {
+                if isSecret(argument[..<equals]) { return argument[...equals] + "•••" }
+                if proxyOptions.contains(String(argument[..<equals])) { return argument[...equals] + redactedProxy(String(argument[argument.index(after: equals)...])) }
             }
-            if secretOptions.contains(argument) {
-                hideNext = true
-                return argument
-            }
-            if let equals = argument.firstIndex(of: "="), secretOptions.contains(String(argument[..<equals])) {
-                return argument[...equals] + "•••"
-            }
+            // "-psecret"
+            if argument.count > 2, secretLetters.contains(String(argument.prefix(2))) { return argument.prefix(2) + "•••" }
             return redactedLine(argument)
         }
+    }
+
+    /// Everything before the last "@": a password may hold an "@" or a "/" itself.
+    private static func redactedProxy(_ proxy: String) -> String {
+        guard let at = proxy.lastIndex(of: "@") else { return proxy }
+        let scheme = proxy.range(of: "://").map { String(proxy[..<$0.upperBound]) } ?? ""
+        return scheme + "•••" + proxy[at...]
     }
 
     /// "http://user:password@host" → "http://•••@host".
     public static func redactedLine(_ line: String) -> String {
         guard line.contains("://"), line.contains("@") else { return line }
-        return line.replacingOccurrences(of: #"([A-Za-z][A-Za-z0-9+.\-]*://)[^/@\s]+@"#, with: "$1•••@", options: .regularExpression)
+        return line.replacingOccurrences(of: #"([A-Za-z][A-Za-z0-9+.\-]*://)[^/?#\s]*@"#, with: "$1•••@", options: .regularExpression)
     }
 
     /// Default number of results for a search job.

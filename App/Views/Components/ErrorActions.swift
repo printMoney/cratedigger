@@ -49,7 +49,8 @@ struct CommitField: View {
             }
         }
         .onAppear { draft = value }
-        .onChange(of: value) { if !focused { draft = value } }
+        // Reset and other changes from outside count even while it is being edited.
+        .onChange(of: value) { if draft != value { draft = value } }
         .onChange(of: draft) { if focused { onDraft(draft) } }
         .onChange(of: focused) { if !focused { commit() } }
         .onDisappear(perform: commit)

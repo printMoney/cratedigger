@@ -213,8 +213,12 @@ public actor DownloadEngine {
 
     // MARK: - Queue
 
+    /// `once`: the very same download that is already waiting or running is returned instead.
     @discardableResult
-    public func enqueue(_ request: JobRequest, title: String, expectedEntryIDs: [String]? = nil, thumbnailURL: URL? = nil) -> UUID {
+    public func enqueue(_ request: JobRequest, title: String, expectedEntryIDs: [String]? = nil, thumbnailURL: URL? = nil, once: Bool = false) -> UUID {
+        if once, let known = order.lazy.compactMap({ self.jobs[$0] }).first(where: {
+            !$0.state.isFinished && $0.request.url == request.url && $0.request.format == request.format && $0.request.onlyID == request.onlyID
+        }) { return known.id }
         let job = DownloadJob(request: request, title: title, createdAt: now(), expectedEntryIDs: expectedEntryIDs, thumbnailURL: thumbnailURL)
         jobs[job.id] = job
         order.append(job.id)
